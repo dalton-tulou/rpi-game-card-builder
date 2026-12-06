@@ -1,0 +1,34 @@
+--- a/addon/fatfs/ff.c
++++ b/addon/fatfs/ff.c
+@@ -3998,6 +3998,9 @@
+ /* API: Read File                                                        */
+ /*-----------------------------------------------------------------------*/
+ 
++/* The largest single read (512 KB, the SD host's largest request) */
++#define FF_READ_MAX_SECTORS	(524288 / FF_MAX_SS)
++
+ FRESULT f_read (
+ 	FIL* fp, 	/* Open file to be read */
+ 	void* buff,	/* Data buffer to store the read data */
+@@ -4048,7 +4051,21 @@
+ 			cc = btr / SS(fs);					/* When remaining bytes >= sector size, */
+ 			if (cc > 0) {						/* Read maximum contiguous sectors directly */
+ 				if (csect + cc > fs->csize) {	/* Clip at cluster boundary */
++					/* Raspberry Pi Game Card Builder: carry on over the clusters that follow
++					   on the card, so that a file written in one piece is read with
++					   a few large commands instead of one per cluster (each command
++					   costs about 1 ms on the Pi's SD host) */
++					UINT want = btr / SS(fs);
++					DWORD clst = fp->clust, next;
++
+ 					cc = fs->csize - csect;
++					while (cc + fs->csize <= want && cc + fs->csize <= FF_READ_MAX_SECTORS) {
++						next = get_fat(&fp->obj, clst);
++						if (next != clst + 1) break;	/* Not next to it, the end, or an error */
++						clst = next;
++						cc += fs->csize;
++					}
++					fp->clust = clst;			/* The last cluster read */
+ 				}
+ 				if (disk_read(fs->pdrv, rbuff, sect, cc) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ #if !FF_FS_READONLY && FF_FS_MINIMIZE <= 2		/* Replace one of the read sectors with cached data if it contains a dirty sector */

@@ -52,6 +52,8 @@ make setup          # once: newlib + Circle for each Pi model, in stdlib/ (slow)
 
 ```
 Makefile, config.mk     build entry point and options
+patches/                Circle's FatFs, patched to read neighbouring clusters with one
+                        SD command (fatfs-contiguous.patch), applied at build time
 stdlib/                 circle-stdlib built per Pi model by make setup (not tracked)
 tools/                  configure-stdlib.ts
 external/circle-stdlib  submodule, v21 (pins Circle)
@@ -59,4 +61,6 @@ external/circle-stdlib  submodule, v21 (pins Circle)
 
 ## Licence
 
-The source in this repository is under the MIT licence (`LICENSE`).
+The source in this repository is under the MIT licence (`LICENSE`),
+except the patches in `patches/`: they change other projects' code and come
+under those projects' licences.

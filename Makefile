@@ -31,7 +31,7 @@ all: setup
 
 setup: stdlib
 
-stdlib: $(foreach m,$(MODELS),$(STDLIB_ROOT)/pi$(m)/.built)
+stdlib: $(foreach m,$(MODELS),$(STDLIB_ROOT)/pi$(m)/.fatfs-patched)
 
 # Runs the TypeScript tools (Node.js 22.18 or newer, see config.mk)
 RUN_TS := $(NODE) --disable-warning=ExperimentalWarning
@@ -72,6 +72,11 @@ $(NODE_DIR)/bin/node:
 	rm $(NODE_DIR).tar.gz
 	touch $@
 
+# Kept: make would delete these stamps as intermediate files (only the
+# .fatfs-patched rule needs them), and the next patch change would then
+# rebuild the whole library
+.PRECIOUS: $(STDLIB_ROOT)/pi%/.built
+
 # A clean copy of the submodule (no build products, no git metadata),
 # configured for model N (with C++, for libgambatte). tools/configure-stdlib.ts
 # does what circle-stdlib's configure script would.
@@ -88,6 +93,20 @@ $(STDLIB_ROOT)/pi%/.built: | check-node $(TOOLCHAIN_DEP)
 	$(MAKE) -C $(STDLIB_ROOT)/pi$*/libs/circle/addon/SDCard
 	$(MAKE) -C $(STDLIB_ROOT)/pi$*/libs/circle/addon/fatfs
 	$(MAKE) -C $(STDLIB_ROOT)/pi$*/libs/circle/addon/qemu
+	touch $@
+
+# Circle's FatFs, patched to read neighbouring clusters with one SD command
+# (patches/fatfs-contiguous.patch): reapplied to a clean ff.c when the patch
+# changes, without rebuilding the rest of the library
+FATFS_PATCH := $(TOP)/patches/fatfs-contiguous.patch
+
+$(STDLIB_ROOT)/pi%/.fatfs-patched: $(FATFS_PATCH) $(STDLIB_ROOT)/pi%/.built
+	cp $(STDLIB_SRC)/libs/circle/addon/fatfs/ff.c $(STDLIB_ROOT)/pi$*/libs/circle/addon/fatfs/ff.c
+	patch -s -d $(STDLIB_ROOT)/pi$*/libs/circle -p1 < $(FATFS_PATCH)
+	@# ff.o may be from the same second as the patched ff.c (fresh setup),
+	@# which make (1 s file times on macOS) would take as up to date
+	rm -f $(STDLIB_ROOT)/pi$*/libs/circle/addon/fatfs/ff.o
+	$(MAKE) -C $(STDLIB_ROOT)/pi$*/libs/circle/addon/fatfs
 	touch $@
 
 clean:

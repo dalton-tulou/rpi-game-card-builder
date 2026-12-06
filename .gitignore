@@ -15,6 +15,7 @@
 /src/gngeo/
 /src/neogeo/*.o
 /src/neogeo/*.d
+/tools/webapp/node_modules/
 
 # Games and BIOS files never go in the repository
 *.gb

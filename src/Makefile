@@ -72,6 +72,18 @@ gb/crc32.o: gb/crc32.c
 	@echo "  CC    $@"
 	@$(CC) -I gb/include $(CFLAGS) -O3 -MMD -MP -c -o $@ $<
 
+# GnGeo's sources (SYSTEM=neogeo)
+GNGEO_SRC  = $(GNGEO_DIR)/gngeo/src
+
+# DrZ80 swaps register sets (EX AF,AF' and EXX) with SWP, which ARMv8 (the
+# Pi 4's Cortex-A72) no longer has. A load, a store and a move through r2
+# (free in those opcodes) do the same; the copy is used on every model.
+gngeo/asm/DrZ80.s: $(GNGEO_SRC)/drz80/DrZ80.s Makefile
+	@echo "  SWP   $@"
+	@mkdir -p $(dir $@)
+	@$(NODE) -e "process.stdout.write(require('fs').readFileSync(0, 'utf8').replace(/^(\s*)swp\s+(\w+),\2,\[r1\]/gm, '\$$1ldr r2,[r1]\n\$$1str \$$2,[r1]\n\$$1mov \$$2,r2'))" < $< > $@
+	@! grep -qw swp $@
+
 # Embedded boot ROMs
 gb/bootroms.o: $(DMG_BOOT) $(CGB_BOOT) $(SGB_BOOT) $(AGB_BOOT)
 

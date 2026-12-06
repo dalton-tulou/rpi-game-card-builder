@@ -209,6 +209,8 @@ patches/                Pi-specific changes, applied to copies at build time: th
                         core, and Circle's FatFs (fatfs-contiguous.patch: one SD command
                         for clusters that follow each other on the card, about 3x faster
                         Neo Geo loading)
+                        (src/Makefile also rewrites DrZ80's SWP instructions, which the
+                        Pi 4's ARMv8 CPU lacks)
 stdlib/                 circle-stdlib built per Pi model by make setup (not tracked)
 tools/                  profile-report.ts, configure-stdlib.ts
 sdcard/                 config.txt and cmdline.txt for the boot partition, gb/config.txt

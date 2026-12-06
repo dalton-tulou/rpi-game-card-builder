@@ -8,7 +8,7 @@
 //            Start/Plus, Select/Minus/Back; pads Circle does not know
 //            report numbered buttons, mapped the common PC way.
 //   keyboard: arrows, Z = South, X = East, A = West, S = North,
-//             Enter = Start, Right Shift / Backspace = Select
+//             Q = L, W = R, Enter = Start, Right Shift / Backspace = Select
 //
 #include "input.h"
 #include <circle/devicenameservice.h>
@@ -30,6 +30,15 @@ const TInputFunction InputFunctions[] =
 	{"start", InputStart}, {"coin", InputSelect},
 };
 #define SYSTEM_NAME	"neogeo"
+#elif CONFIG_SNES
+const TInputFunction InputFunctions[] =
+{
+	{"up", InputUp}, {"down", InputDown}, {"left", InputLeft}, {"right", InputRight},
+	{"A", InputEast}, {"B", InputSouth}, {"X", InputNorth}, {"Y", InputWest},
+	{"L", InputL}, {"R", InputR},
+	{"start", InputStart}, {"select", InputSelect},
+};
+#define SYSTEM_NAME	"snes"
 #else
 // The emulator takes East or North as A, South or West as B
 const TInputFunction InputFunctions[] =
@@ -338,6 +347,8 @@ unsigned CInput::MapDefault (const TGamePadState *pState) const
 		if (nButtons & GamePadButtonY)	nKeys |= InputNorth;
 		if (nButtons & (GamePadButtonSelect | GamePadButtonMinus))	nKeys |= InputSelect;
 		if (nButtons & (GamePadButtonStart | GamePadButtonPlus))	nKeys |= InputStart;
+		if (nButtons & GamePadButtonL)	nKeys |= InputL;
+		if (nButtons & GamePadButtonR)	nKeys |= InputR;
 	}
 	else
 	{
@@ -356,6 +367,11 @@ unsigned CInput::MapDefault (const TGamePadState *pState) const
 		}
 		if (nButtons & BIT (nSelect))	nKeys |= InputSelect;
 		if (nButtons & BIT (nStart))	nKeys |= InputStart;
+		if (pState->nbuttons > 8)	// 5 and 6: the shoulder buttons
+		{
+			if (nButtons & BIT (4))	nKeys |= InputL;
+			if (nButtons & BIT (5))	nKeys |= InputR;
+		}
 	}
 
 	static const TInputBinding Hat[4] =
@@ -452,7 +468,9 @@ void CInput::KeyboardStatusHandler (unsigned char ucModifiers, const unsigned ch
 	enum
 	{
 		HIDKeyA		= 0x04,
+		HIDKeyQ		= 0x14,
 		HIDKeyS		= 0x16,
+		HIDKeyW		= 0x1A,
 		HIDKeyX		= 0x1B,
 		HIDKeyZ		= 0x1D,
 		HIDKeyEnter	= 0x28,
@@ -477,6 +495,8 @@ void CInput::KeyboardStatusHandler (unsigned char ucModifiers, const unsigned ch
 		case HIDKeyX:		nKeys |= InputEast;	break;
 		case HIDKeyA:		nKeys |= InputWest;	break;
 		case HIDKeyS:		nKeys |= InputNorth;	break;
+		case HIDKeyQ:		nKeys |= InputL;	break;
+		case HIDKeyW:		nKeys |= InputR;	break;
 		case HIDKeyEnter:	nKeys |= InputStart;	break;
 		case HIDKeyBackspace:	nKeys |= InputSelect;	break;
 		default:					break;

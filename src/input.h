@@ -9,9 +9,7 @@
 #include <circle/usb/usbkeyboard.h>
 #include <circle/types.h>
 
-#ifndef CONFIG_NEOGEO
-#define CONFIG_NEOGEO		0
-#endif
+#include "system.h"
 
 // Buttons by position, so each system maps them its own way: South is the
 // bottom face button (Circle's GamePadButtonA, Cross on a PlayStation pad),
@@ -28,6 +26,8 @@ enum TInputButton
 	InputNorth	= 1 << 7,
 	InputStart	= 1 << 8,
 	InputSelect	= 1 << 9,	// Select / Minus / Back: coin on the Neo Geo
+	InputL		= 1 << 10,	// shoulder buttons (SNES)
+	InputR		= 1 << 11,
 };
 
 // The functions the button setup asks for, in order, with their names in
@@ -58,7 +58,7 @@ struct TInputBinding
 };
 
 #define INPUT_MAX_AXES		8
-#define INPUT_MAX_FUNCTIONS	10
+#define INPUT_MAX_FUNCTIONS	12
 
 // The gamepad's controls as reported, for the button setup
 struct TPadState

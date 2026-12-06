@@ -1,0 +1,5 @@
+# SNES settings, read at power-on.
+# rom: a file in snes/, or a full path such as SD:/roms/game.sfc.
+# .sfc and .smc both work, with or without a 512-byte copier header.
+
+rom = game.sfc

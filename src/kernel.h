@@ -24,6 +24,8 @@
 #include "keymapmenu.h"
 #if CONFIG_NEOGEO
 #include "neogeo/neogeo.h"
+#elif CONFIG_SNES
+#include "snes/snes.h"
 #else
 #include "emulator.h"
 #include "sram.h"
@@ -91,6 +93,8 @@ private:
 	CKeyMapMenu		m_KeyMapMenu;	// button setup for a new gamepad
 #if CONFIG_NEOGEO
 	CNeoGeo			m_Emulator;	// saves NVRAM and memory card itself
+#elif CONFIG_SNES
+	CSnes			m_Emulator;	// saves the cartridge RAM itself
 #else
 	CEmulator		m_Emulator;
 	CSRAM			m_SRAM;

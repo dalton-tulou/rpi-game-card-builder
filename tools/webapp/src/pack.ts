@@ -14,7 +14,7 @@ export interface Assets {
 	boot: FileSet;
 	configTxt: Uint8Array;
 	/** One kernel per Pi model (kernel.img, kernel7.img, kernel7l.img) */
-	kernels: { gb: FileSet; neogeo: FileSet };
+	kernels: { gb: FileSet; neogeo: FileSet; snes: FileSet };
 	gngeoData: Uint8Array;
 }
 
@@ -66,6 +66,20 @@ export function packGB(a: Assets, o: GBOptions): Uint8Array[] {
 		'palette = auto\n';
 	zip.add('gb/config.txt', enc.encode(config));
 	zip.add(`gb/${o.romName}`, o.rom);
+	return zip.finish();
+}
+
+export interface SNESOptions {
+	rom: Uint8Array;
+	romName: string;
+	border: boolean;
+}
+
+export function packSNES(a: Assets, o: SNESOptions): Uint8Array[] {
+	const zip = new ZipWriter();
+	addCommon(zip, a, a.kernels.snes, o.border);
+	zip.add('snes/config.txt', enc.encode(`# The game in this folder (made by the Raspberry Pi Game Card Builder)\nrom = ${o.romName}\n`));
+	zip.add(`snes/${o.romName}`, o.rom);
 	return zip.finish();
 }
 

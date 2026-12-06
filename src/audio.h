@@ -8,9 +8,7 @@
 #include <circle/sound/soundbasedevice.h>
 #include <circle/types.h>
 
-#ifndef CONFIG_NEOGEO
-#define CONFIG_NEOGEO		0
-#endif
+#include "system.h"
 
 // CONFIG_AUDIO (AUDIO= in the Makefile)
 #define AUDIO_AUTO		0	// headphone jack, plus HDMI with an HDMI display
@@ -29,6 +27,9 @@
 #if CONFIG_NEOGEO
 #define AUDIO_RATE_HDMI		32000
 #define AUDIO_RATE_PWM		22050
+#elif CONFIG_SNES	// mixed at the output rate: the SNES's own 32 kHz
+#define AUDIO_RATE_HDMI		32000
+#define AUDIO_RATE_PWM		32000
 #else
 #define AUDIO_RATE_HDMI		48000
 #define AUDIO_RATE_PWM		32000

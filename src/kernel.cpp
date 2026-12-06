@@ -67,6 +67,8 @@ boolean CKernel::Initialize (void)
 
 #if CONFIG_NEOGEO
 	m_Logger.Write (FromKernel, LogNotice, "Raspberry Pi Game Card Builder (Neo Geo, GnGeo), built " __DATE__ " " __TIME__);
+#elif CONFIG_SNES
+	m_Logger.Write (FromKernel, LogNotice, "Raspberry Pi Game Card Builder (SNES, Snes9x 2002), built " __DATE__ " " __TIME__);
 #else
 	m_Logger.Write (FromKernel, LogNotice, "Raspberry Pi Game Card Builder (Game Boy, gambatte-speedrun), built " __DATE__ " " __TIME__);
 #endif
@@ -105,7 +107,7 @@ boolean CKernel::Initialize (void)
 		return FALSE;
 	}
 
-#if !CONFIG_NEOGEO
+#if CONFIG_GB
 	if (m_bFileSystemMounted)
 	{
 		m_SRAM.Initialize (&m_Emulator);
@@ -239,7 +241,7 @@ void CKernel::Run (void)
 		unsigned t3 = m_Timer.GetClockTicks ();
 		unsigned nMissed = m_Video.Present ();	// waits for vertical sync
 		unsigned t4 = m_Timer.GetClockTicks ();
-#if CONFIG_NEOGEO
+#if !CONFIG_GB
 		m_Emulator.CatchUp (nMissed);	// in the next RunFrame()
 		m_Emulator.Tick ();
 #else

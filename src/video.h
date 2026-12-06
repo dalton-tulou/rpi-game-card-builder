@@ -8,29 +8,42 @@
 #include <circle/types.h>
 #include <stdint.h>
 
-#ifndef CONFIG_NEOGEO
-#define CONFIG_NEOGEO		0
-#endif
+#include "system.h"
 
 // The emulated screen is centred in a framebuffer with the display's aspect
 // ratio, which the GPU scales to the whole screen. The firmware drives HDMI
 // if a display answers there at power-on, else the composite (analog) out;
 // Initialize() finds out which and sizes the framebuffer to match:
 //   HDMI: the display's own aspect ratio, e.g. 16:9 at 1280x720 gives
-//         256x144 for the Game Boy (exactly 5x) and 398x224 for the Neo Geo
+//         256x144 for the Game Boy (exactly 5x), 398x224 for the Neo Geo
+//         and 352x224 for the SNES
 //   composite: 4:3 (sdtv_aspect=1), never narrower than the emulated
 //         screen, plus a black border of nOverscan percent of the picture
 //         size on each side, so a CRT's bezel does not hide the edges
+// The SNES draws pixels 8:7 as wide as tall (SCREEN_PIXEL_W:H), so its
+// framebuffer is narrower by that and the GPU stretches it to the width
+// a SNES picture has on a TV.
 #if CONFIG_NEOGEO
 #define SCREEN_WIDTH		304
 #define SCREEN_HEIGHT		224
 #define SCREEN_DEPTH		16	// RGB565, as GnGeo draws
+typedef uint16_t TScreenPixel;
+#elif CONFIG_SNES
+#define SCREEN_WIDTH		256
+#define SCREEN_HEIGHT		224
+#define SCREEN_PIXEL_W		8
+#define SCREEN_PIXEL_H		7
+#define SCREEN_DEPTH		16	// RGB565, as Snes9x draws
 typedef uint16_t TScreenPixel;
 #else
 #define SCREEN_WIDTH		160
 #define SCREEN_HEIGHT		144
 #define SCREEN_DEPTH		32
 typedef uint32_t TScreenPixel;	// gambatte's pixel type (RGB32)
+#endif
+#ifndef SCREEN_PIXEL_W
+#define SCREEN_PIXEL_W		1	// square pixels
+#define SCREEN_PIXEL_H		1
 #endif
 
 class CVideo
@@ -47,7 +60,7 @@ public:
 	// Valid after Initialize().
 	boolean IsHDMI (void) const	{ return m_bHDMI; }
 
-#if !CONFIG_NEOGEO
+#if CONFIG_GB
 	// gambatte renders into this buffer (SCREEN_WIDTH x SCREEN_HEIGHT)
 	uint32_t *GetPixelBuffer (void)	{ return m_Pixels; }
 #endif
@@ -101,7 +114,7 @@ private:
 	unsigned m_nPeriod;
 	static const unsigned MaxMissed = 8;
 
-#if !CONFIG_NEOGEO
+#if CONFIG_GB
 	uint32_t m_Pixels[SCREEN_WIDTH * SCREEN_HEIGHT];
 #endif
 };

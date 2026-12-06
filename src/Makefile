@@ -4,6 +4,7 @@
 # STDLIB_DIR (circle-stdlib built for that model), AUDIO, PROFILE, and
 #   SYSTEM=gb:     GAMBATTE_DIR, DMG_BOOT, CGB_BOOT, SGB_BOOT, AGB_BOOT
 #   SYSTEM=neogeo: GNGEO_DIR, GNGEO_PATCH
+#   SYSTEM=snes:   SNES9X_DIR, SNES9X_ASM (tools/snes9x-asm.ts)
 #
 
 include $(STDLIB_DIR)/Config.mk
@@ -13,6 +14,8 @@ SYSTEM ?= gb
 OBJS = main.o kernel.o seriallog.o video.o audio.o input.o keymapmenu.o
 ifeq ($(SYSTEM),neogeo)
 OBJS += neogeo/neogeo.o
+else ifeq ($(SYSTEM),snes)
+OBJS += snes/snes.o
 else
 OBJS += emulator.o sram.o gb/config.o gb/bootroms.o
 endif
@@ -31,7 +34,7 @@ GAMBATTE_CPP  = bitmap_font cpu gambatte initstate interrupter interruptrequeste
 		video/ly_counter video/lyc_irq video/next_m0_time video/ppu \
 		video/sprite_mapper file/file
 GAMBATTE_OBJS = $(addprefix gambatte/,$(addsuffix .o,$(GAMBATTE_CPP))) gb/crc32.o
-ifneq ($(SYSTEM),neogeo)
+ifeq ($(SYSTEM),gb)
 OBJS += $(GAMBATTE_OBJS)
 endif
 
@@ -50,18 +53,33 @@ ifeq ($(SYSTEM),neogeo)
 OBJS += $(GNGEO_OBJS)
 endif
 
+# Snes9x 2002 core (SYSTEM=snes): the file set of its Makefile.common with
+# ARM_ASM=1 (the renderer tuned for ARM), in C; snes/snes_glue.c replaces
+# its libretro frontend.
+SNES9X_SRC  = $(SNES9X_DIR)/src
+SNES9X_C    = apu apuaux c4 c4emu cheats cheats2 clip data dsp1 fxemu fxinst globals dma \
+	      memmap cpu cpuexec cpuops sa1 sa1cpu sdd1 sdd1emu snapshot soundux spc700 srtc \
+	      ppu rops mode7new mode7 mode7add mode7add1_2 mode7sub mode7sub1_2 mode7prio \
+	      mode7addprio mode7add1_2prio mode7subprio mode7sub1_2prio gfx16 tile16 tile16add \
+	      tile16add1_2 tile16fadd1_2 tile16sub tile16sub1_2 tile16fsub1_2
+SNES9X_OBJS = $(addprefix snes9x/,$(addsuffix .o,$(SNES9X_C))) snes9x/memory_stream.o snes/snes_glue.o
+ifeq ($(SYSTEM),snes)
+OBJS += $(SNES9X_OBJS)
+endif
+
 EXTRACLEAN = gb/*.o gb/*.d $(GAMBATTE_OBJS) $(GAMBATTE_OBJS:.o=.d) \
-	     neogeo/*.o neogeo/*.d $(GNGEO_OBJS) $(GNGEO_OBJS:.o=.d) $(GNGEO_PATCHED:%=gngeo/patched/%.c) gngeo/patched/.patched
+	     neogeo/*.o neogeo/*.d $(GNGEO_OBJS) $(GNGEO_OBJS:.o=.d) $(GNGEO_PATCHED:%=gngeo/patched/%.c) gngeo/patched/.patched \
+	     snes/*.o snes/*.d $(SNES9X_OBJS) $(SNES9X_OBJS:.o=.d) snes9x/src
 
 include $(CIRCLEHOME)/Rules.mk
 
 # GnGeo objects write their own .d files (-MMD) with the flags they need;
 # Circle's generic %.d rule would get the include paths wrong.
 # The same goes for libgambatte's.
-DEPS := $(filter-out $(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d),$(DEPS))
+DEPS := $(filter-out $(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d) $(SNES9X_OBJS:.o=.d),$(DEPS))
 
 INCLUDE := $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE)
-ifneq ($(SYSTEM),neogeo)
+ifeq ($(SYSTEM),gb)
 INCLUDE += -I $(GAMBATTE_DIR)/libgambatte/include -I gb/include
 endif
 LIBS := $(CIRCLE_STDLIB_LIBS) $(CIRCLEHOME)/lib/sound/libsound.a
@@ -72,6 +90,7 @@ AUDIO_ID_hdmi = 1
 AUDIO_ID_pwm  = 2
 AUDIO_ID_none = 3
 CPPFLAGS += -DCONFIG_NEOGEO=$(if $(filter neogeo,$(SYSTEM)),1,0)
+CPPFLAGS += -DCONFIG_SNES=$(if $(filter snes,$(SYSTEM)),1,0)
 CPPFLAGS += -DCONFIG_AUDIO=$(AUDIO_ID_$(AUDIO))
 CPPFLAGS += -DCONFIG_PROFILE=$(if $(filter 1,$(PROFILE)),1,0)
 
@@ -154,11 +173,51 @@ $(GNGEO_PATCHED:%=gngeo/%.o): gngeo/%.o: gngeo/patched/%.c
 	@echo "  CC    $@"
 	@$(CC) $(GNGEO_CFLAGS) -MMD -MP -c -o $@ $<
 
+# Snes9x 2002: built with the defines of its Makefile.common for ARM_ASM=1
+# (and its default LAGFIX). The libretro headers it includes come from
+# its own libretro-common.
+SNES9X_CFLAGS = -I $(SNES9X_DIR)/libretro -I $(SNES9X_DIR)/libretro/libretro-common/include -I snes9x/src \
+	$(CFLAGS) -std=gnu99 -DARM_ASM -DRIGHTSHIFT_IS_SAR -DHAVE_STRINGS_H -DHAVE_STDINT_H \
+	-DHAVE_INTTYPES_H -D__LIBRETRO__ -DUSE_SA1 -DLAGFIX -fsigned-char -ffast-math \
+	-fstrict-aliasing -fcommon -fpermissive -w $(SNES9X_OPT)
+SNES9X_OPT ?= -O3 -fomit-frame-pointer
+
+$(SNES9X_OBJS): Makefile
+
+# The core's sources, with their inline assembly made safe for GCC 15's
+# optimiser (see tools/snes9x-asm.ts); the objects are compiled from these
+SNES9X_ASM ?= $(abspath ../tools/snes9x-asm.ts)
+# Circle's Rules.mk sets NODE to plain node; this one runs TypeScript
+SNES9X_NODE ?= node
+snes9x/src/.fixed: $(SNES9X_ASM) $(wildcard $(SNES9X_SRC)/*.c $(SNES9X_SRC)/*.h)
+	@rm -rf snes9x/src
+	@$(SNES9X_NODE) --disable-warning=ExperimentalWarning $(SNES9X_ASM) $(SNES9X_SRC) snes9x/src
+	@touch $@
+
+$(SNES9X_OBJS): snes9x/src/.fixed
+snes9x/src/%.c: snes9x/src/.fixed ;
+.PRECIOUS: snes9x/src/%.c
+
+snes9x/%.o: snes9x/src/%.c
+	@echo "  CC    $@"
+	@mkdir -p $(dir $@)
+	@$(CC) $(SNES9X_CFLAGS) -MMD -MP -c -o $@ $<
+
+snes9x/memory_stream.o: $(SNES9X_DIR)/libretro/libretro-common/streams/memory_stream.c
+	@echo "  CC    $@"
+	@mkdir -p $(dir $@)
+	@$(CC) $(SNES9X_CFLAGS) -MMD -MP -c -o $@ $<
+
+snes/snes_glue.o: snes/snes_glue.c
+	@echo "  CC    $@"
+	@$(CC) $(SNES9X_CFLAGS) -MMD -MP -c -o $@ $<
+
 # Embedded boot ROMs
 gb/bootroms.o: $(DMG_BOOT) $(CGB_BOOT) $(SGB_BOOT) $(AGB_BOOT)
 
 -include $(DEPS)
 # Written by the compiler (-MMD); never remade by Circle's %.d rule
-$(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d): ;
+$(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d) $(SNES9X_OBJS:.o=.d): ;
 -include $(GNGEO_OBJS:.o=.d)
 -include $(GAMBATTE_OBJS:.o=.d)
+-include $(SNES9X_OBJS:.o=.d)

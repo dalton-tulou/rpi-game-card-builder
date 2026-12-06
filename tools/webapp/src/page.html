@@ -77,7 +77,7 @@ footer { margin-top: 28px; }
 
 	<label class="drop panel" id="game-drop">
 		<strong>Drop a game here</strong>
-		<span class="muted">Game Boy or Game Boy Color ROM (.gb, .gbc, or zipped), or a Neo Geo game zip</span>
+		<span class="muted">Game Boy or Game Boy Color ROM (.gb, .gbc), SNES ROM (.sfc, .smc), either zipped, or a Neo Geo game zip</span>
 		<input type="file" id="game-input">
 	</label>
 
@@ -124,7 +124,7 @@ footer { margin-top: 28px; }
 		<button id="build">Make SD card zip</button>
 		<div id="status"></div>
 		<p class="muted hidden" id="after">Extract the zip onto the SD card's top level and let it replace
-		the files already there. Game saves (<code>saves/</code>, <code>neogeo/save/</code>) and button
+		the files already there. Game saves (<code>saves/</code>, <code>neogeo/save/</code>, <code>snes/save/</code>) and button
 		setups (<code>keymap-*.txt</code>) on the card are not in the zip, so they are kept.</p>
 	</section>
 

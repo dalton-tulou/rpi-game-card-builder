@@ -2,11 +2,12 @@
 
 Turns an SD card into a game cartridge for a Raspberry Pi (1, Zero, 2, 3 or 4): put one game on the card, power on, and it plays.
 
-There are two kernels: a Game Boy / Game Boy Color emulator and a [Neo Geo](#neo-geo) one, both running bare-metal on the Pi using [Circle](https://github.com/rsta2/circle) through [circle-stdlib](https://github.com/smuehlst/circle-stdlib) (newlib and the
+There are three kernels: a Game Boy / Game Boy Color emulator, a [Neo Geo](#neo-geo) one and a [SNES](#snes) one, all running bare-metal on the Pi using [Circle](https://github.com/rsta2/circle) through [circle-stdlib](https://github.com/smuehlst/circle-stdlib) (newlib and the
 C++ standard library). The Game Boy core is libgambatte from
 [gambatte-speedrun](https://github.com/pokemon-speedrunning/gambatte-speedrun);
 the boot ROMs are [SameBoy](https://github.com/LIJI32/SameBoy)'s open-source
-ones, committed built in `bootroms/`. `SYSTEM=neogeo` builds a [Neo Geo](#neo-geo) kernel instead.
+ones, committed built in `bootroms/`. `SYSTEM=neogeo` builds a [Neo Geo](#neo-geo) kernel
+instead, `SYSTEM=snes` a [SNES](#snes) one.
 
 The game is read from the SD card, as `gb/config.txt` says, so it can be
 swapped without rebuilding. There is no file browser and no save states.
@@ -15,22 +16,23 @@ Battery-backed cartridge RAM (SRAM) is saved to the SD card.
 The kernel logs the frame rate to the serial port, and to `log.txt` on the
 SD card for the first 30 seconds, every 5 seconds.
 
-Both kernels are for personal use only: see [Licence](#licence).
+All the kernels are for personal use only: see [Licence](#licence).
 
 The easiest way to make an SD card is the [builder page](#the-builder-page):
 drop a game on it and it gives you a zip to extract onto the card.
 
 ## The builder page
 
-`make webapp` builds both kernels and puts them, the Pi firmware and GnGeo's
-driver list into one page, `build/webapp/game-card-builder.html` (about 9 MB).
+`make webapp` builds all the kernels and puts them, the Pi firmware and GnGeo's
+driver list into one page, `build/webapp/game-card-builder.html` (about 10 MB).
 Open it from disk in Chrome, Safari or Firefox; it works offline and nothing
 leaves the computer.
 
-- Drop a Game Boy ROM (`.gb`, `.gbc`, or a zip holding one) or a Neo Geo
-  game zip. The page reads the Game Boy header (title, colour support) or
-  matches the zip's CRCs against GnGeo's driver list the way the kernel does,
-  and says which game it is or which files are missing.
+- Drop a Game Boy ROM (`.gb`, `.gbc`), a SNES ROM (`.sfc`, `.smc`), a zip
+  holding either, or a Neo Geo game zip. The page reads the Game Boy or SNES
+  header (title, colour support, saves, PAL) or matches the zip's CRCs
+  against GnGeo's driver list the way the kernel does, and says which game
+  it is or which files are missing.
 - Game Boy: pick Game Boy or Game Boy Color (only Color for Color-only
   games). Other settings (`sgb`, `gba`, `palette`) are made by editing
   `gb/config.txt` afterwards.
@@ -40,7 +42,7 @@ leaves the computer.
   inside the game zip are used too. The game is repacked uncompressed, which
   loads much faster on the Pi.
 - The file name on the card can be changed; the page writes it into
-  `gb/config.txt` or `neogeo/config.txt`.
+  `gb/config.txt`, `neogeo/config.txt` or `snes/config.txt`.
 - CRT border on or off sets `overscan=` in `cmdline.txt`.
 
 Extract the zip onto the card's top level and let it replace what is there.
@@ -129,7 +131,7 @@ Copy `build/sdcard/*` to a FAT32-formatted SD card, then put the game in
 
 | Variable      | Values                         | Default            |
 |---------------|--------------------------------|--------------------|
-| `SYSTEM`      | `gb`, `neogeo`                 | `gb`               |
+| `SYSTEM`      | `gb`, `neogeo`, `snes`         | `gb`               |
 | `AUDIO`       | `auto`, `hdmi`, `pwm`, `none`  | `auto` (headphone jack, plus HDMI with an HDMI display) |
 | `PROFILE`     | `0`, `1`                       | `0`                |
 | `MODELS`      | `1`, `2`, `3`, `4` (Circle's RASPPI) | `1 2 4`          |
@@ -202,7 +204,8 @@ per-frame times for each part of the main loop every 5 s.
     `<function> = button N`, `axis N +` or `-`, `hat 1 up` (`down`,
     `left`, `right`) or `none`.
   - Keyboard: arrows; Z = B; X = A; Enter = Start; Right Shift or
-    Backspace = Select.
+    Backspace = Select. The SNES kernel also uses A = Y, S = X, Q = L and
+    W = R.
 - **Log:** serial, 115200 8N1 on GPIO 14 (TX) and 15 (RX).
 
 ## Neo Geo
@@ -241,6 +244,43 @@ neogeo/save/            NVRAM (<game>.nv) and the memory card, created on demand
 - If the game cannot be loaded, the ACT LED blinks 6 times in a row and the
   reason is in `log.txt` on the SD card.
 
+## SNES
+
+`make SYSTEM=snes sdcard` builds a SNES kernel instead, with
+[Snes9x 2002](https://github.com/libretro/snes9x2002) (Snes9x 1.39 tuned for
+ARM handhelds; its ARM-optimised renderer is used, its CPU and sound cores in
+C). The build copies its sources and makes their ARM inline assembly safe
+for GCC 15 (`tools/snes9x-asm.ts`): as written, it changes registers it
+declares as unchanged, which crashes the optimised code. It is for
+personal use only (see [Licence](#licence)).
+
+```
+snes/config.txt         "rom = <file>": the ROM in snes/ (or a full SD: path);
+                        without this file, game.sfc
+snes/<game>.sfc         the game (.sfc or .smc, with or without the 512-byte
+                        copier header)
+snes/save/              cartridge RAM (<game>.srm), created on demand
+```
+
+- Cartridge games with extra chips (SA-1, Super FX, DSP-1, C4, S-RTC) run
+  as far as Snes9x 2002 manages them; the Super FX ones need a fast Pi. Satellaview (BS-X) downloads
+  are not; the builder page refuses them.
+- The picture has the SNES's wide (8:7) pixels, so it fills a TV's width
+  as on a real SNES: 256x224 in a 352x224 framebuffer on 16:9 HDMI,
+  stretched by the GPU; on composite it gets the CRT border. Games
+  that use 239 lines lose 7 at the top and 8 at the bottom. Hi-res modes
+  (512 pixels wide) are drawn at half width.
+- The display always runs at 60 Hz, so PAL (50 Hz) versions run about 20 %
+  fast. Use NTSC versions.
+- Sound is mixed at 32 kHz for both outputs.
+- Controls: the gamepad's are chosen in the button setup (A, B, X, Y, L, R,
+  start, select). Keyboard: Z, X, A, S = B, A, Y, X; Q, W = L, R; Enter =
+  Start; Backspace or Right Shift = Select. Player 2 is not connected.
+- The cartridge RAM is written to `snes/save/` about a second after it stops
+  changing. `.srm` files from other Snes9x versions load as they are.
+- Speed on the Pi 1 and Zero is not measured yet; the Pi 2 and later should
+  have power to spare.
+
 ## Saves
 
 Saves go to `saves/<TITLE>-<ROMCRC>.sav` on the SD card, one per game. The kernel checks
@@ -276,6 +316,9 @@ src/                    Circle kernel
   keymapmenu.*          button setup screen
   neogeo/               GnGeo frontend (SYSTEM=neogeo): CNeoGeo, frame loop,
                         SDL and zlib stand-ins
+  snes/                 Snes9x 2002 frontend (SYSTEM=snes): CSnes, and
+                        snes_glue.c in place of the core's libretro glue
+  system.h              CONFIG_NEOGEO, CONFIG_SNES, CONFIG_GB
 bootroms/               SameBoy's boot ROMs, built (make bootroms rebuilds them)
 testrom/                SRAM and input test ROM (RGBDS), source and built ROM
 patches/                Pi-specific changes, applied to copies at build time: the GnGeo
@@ -285,11 +328,14 @@ patches/                Pi-specific changes, applied to copies at build time: th
                         (src/Makefile also rewrites DrZ80's SWP instructions, which the
                         Pi 4's ARMv8 CPU lacks)
 stdlib/                 circle-stdlib built per Pi model by make setup (not tracked)
-tools/                  profile-report.ts, configure-stdlib.ts; webapp/, the builder page
-sdcard/                 config.txt and cmdline.txt for the boot partition, gb/config.txt
+tools/                  profile-report.ts, configure-stdlib.ts, snes9x-asm.ts; webapp/,
+                        the builder page
+sdcard/                 config.txt and cmdline.txt for the boot partition, gb/config.txt,
+                        snes/config.txt
 external/gambatte-speedrun  submodule (libgambatte in its gambatte_core submodule)
 external/circle-stdlib  submodule, v21 (pins Circle)
 external/gngeo          submodule, GnGeo-Pi (GnGeo 0.8.5 with Cyclone and DrZ80)
+external/snes9x2002     submodule, libretro's Snes9x 2002
 ```
 
 ## Licence
@@ -309,3 +355,7 @@ licence) and DrZ80 (non-commercial). The non-commercial terms conflict with
 the GPLv3 of Circle, so no combined Neo Geo kernel may be passed on. The
 source in this repository (the frontend and the patch) carries no such
 restriction; the conflict arises only when the parts are linked together.
+
+`SYSTEM=snes` kernels are for personal use only and must not be distributed
+either. Snes9x's licence allows only non-commercial use and conflicts with
+the GPLv3 of Circle in the same way.

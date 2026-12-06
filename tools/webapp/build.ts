@@ -2,7 +2,8 @@
 // driver list and every file the card needs (gzipped, base64) inside it.
 //
 //   node tools/webapp/build.ts --src tools/webapp --out <html>   (make webapp)
-//                  --gb-kernels <dir> --neogeo-kernels <dir>   (kernel*.img in each)
+//                  --gb-kernels <dir> --neogeo-kernels <dir> --snes-kernels <dir>
+//                  (kernel*.img in each)
 //                  --boot <firmware dir> --boot-files "<names>"
 //                  --config-txt <file> --gngeo-data <zip>
 //
@@ -22,7 +23,7 @@ function args(): Record<string, string> {
 		if (!a[i].startsWith('--') || a[i + 1] === undefined) throw new Error(`bad argument ${a[i]}`);
 		out[a[i].slice(2)] = a[i + 1];
 	}
-	for (const k of ['src', 'out', 'gb-kernels', 'neogeo-kernels', 'boot', 'boot-files', 'config-txt', 'gngeo-data'])
+	for (const k of ['src', 'out', 'gb-kernels', 'neogeo-kernels', 'snes-kernels', 'boot', 'boot-files', 'config-txt', 'gngeo-data'])
 		if (!out[k]) throw new Error(`missing --${k}`);
 	return out;
 }
@@ -54,7 +55,7 @@ async function main() {
 		'data:gngeo_data.zip': a['gngeo-data'],
 	};
 	for (const name of a['boot-files'].split(/\s+/).filter(Boolean)) files[`boot:${name}`] = join(a.boot, name);
-	for (const system of ['gb', 'neogeo']) {
+	for (const system of ['gb', 'neogeo', 'snes']) {
 		const dir = a[`${system}-kernels`];
 		const kernels = readdirSync(dir).filter((f) => /^kernel.*\.img$/.test(f));
 		if (kernels.length === 0) throw new Error(`no kernel*.img in ${dir}`);
@@ -66,7 +67,7 @@ async function main() {
 		assets += `<script type="application/octet-stream" id="asset-${id}" data-size="${data.length}">` +
 			gzipSync(data, { level: 9 }).toString('base64') + '</script>\n';
 	}
-	console.log(`kernels: ${Object.keys(files).filter((k) => /^(gb|neogeo):/.test(k)).join(', ')}`);
+	console.log(`kernels: ${Object.keys(files).filter((k) => /^(gb|neogeo|snes):/.test(k)).join(', ')}`);
 
 	const driverList = await drivers(readFileSync(a['gngeo-data']));
 

@@ -24,7 +24,7 @@ CVideo::CVideo (void)
 	m_nLastVSync (0),
 	m_nPeriod (CLOCKHZ / 60)
 {
-#if !CONFIG_NEOGEO
+#if CONFIG_GB
 	memset (m_Pixels, 0, sizeof m_Pixels);
 	SetSource (m_Pixels, SCREEN_WIDTH);
 #endif
@@ -78,9 +78,9 @@ boolean CVideo::Initialize (unsigned nOverscan)
 		m_nHeight = SCREEN_HEIGHT;
 	}
 
-	// The display's aspect ratio; never narrower than the picture and its
-	// border
-	m_nWidth = RoundEven (m_nHeight * nAspectW, nAspectH);
+	// The display's aspect ratio in the emulated screen's pixels; never
+	// narrower than the picture and its border
+	m_nWidth = RoundEven (m_nHeight * nAspectW * SCREEN_PIXEL_H, nAspectH * SCREEN_PIXEL_W);
 	unsigned nMinWidth = RoundEven (SCREEN_WIDTH * 100, nPercent);
 	if (nMinWidth < SCREEN_WIDTH)
 	{

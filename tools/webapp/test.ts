@@ -12,7 +12,8 @@ import { inflateRawSync } from 'zlib';
 import { fileCandidate, findBios, readBios, REQUIRED_BIOS, zipCandidates } from './src/bios.ts';
 import { detectDriver, type Driver, parseDrv } from './src/drivers.ts';
 import { parseGBHeader } from './src/gb.ts';
-import { type Assets, concat, neoGeoFileName, packGB, packNeoGeo, safeFileName } from './src/pack.ts';
+import { type Assets, concat, neoGeoFileName, packGB, packNeoGeo, packSNES, safeFileName } from './src/pack.ts';
+import { parseSNESHeader } from './src/snes.ts';
 import { crc32, type Inflate, ZipReader } from './src/zip.ts';
 
 const inflate: Inflate = async (raw) => inflateRawSync(raw);
@@ -42,6 +43,35 @@ function unzipTest(path: string): boolean {
 	}
 }
 
+/** A minimal SNES ROM with a valid header (LoROM at 0x7FC0, HiROM at 0xFFC0) */
+function snesRom(o: { hiROM?: boolean; country?: number; sram?: number; satellaview?: boolean; size?: number } = {}): Uint8Array {
+	const rom = new Uint8Array(o.size ?? (o.hiROM ? 0x10000 : 0x8000));
+	const base = o.hiROM ? 0xffc0 : 0x7fc0;
+	const title = (o.satellaview ? 'BS TEST GAME' : 'TEST GAME').padEnd(o.satellaview ? 16 : 21, ' ');
+	for (let i = 0; i < title.length; i++) rom[base + i] = title.charCodeAt(i);
+	if (o.satellaview) {
+		rom[base + 0x18] = o.hiROM ? 0x21 : 0x20;
+		rom[base + 0x1a] = 0x33;
+	} else {
+		rom[base + 0x15] = o.hiROM ? 0x21 : 0x20;
+		rom[base + 0x16] = o.sram ? 0x02 : 0x00;
+		rom[base + 0x17] = 0x08;
+		rom[base + 0x18] = o.sram ?? 0;
+		rom[base + 0x19] = o.country ?? 1;
+		rom[base + 0x1a] = 0x33;
+	}
+	rom[base + 0x3c] = 0x00;
+	rom[base + 0x3d] = 0x80; // reset vector $8000
+	let sum = 0;
+	for (const b of rom) sum = (sum + b) & 0xffff;
+	sum = (sum + 0x1fe) & 0xffff; // complement + checksum add 0x1FE once written
+	rom[base + 0x1c] = (sum ^ 0xffff) & 0xff;
+	rom[base + 0x1d] = (sum ^ 0xffff) >> 8;
+	rom[base + 0x1e] = sum & 0xff;
+	rom[base + 0x1f] = sum >> 8;
+	return rom;
+}
+
 async function main() {
 	const [webapp, out, gbPath, gamePath, biosPath] = process.argv.slice(2);
 	mkdirSync(out, { recursive: true });
@@ -56,6 +86,7 @@ async function main() {
 		kernels: {
 			gb: files(join(root, 'build', 'kernels', 'gb-auto'), kernelNames),
 			neogeo: files(join(root, 'build', 'kernels', 'neogeo-auto'), kernelNames),
+			snes: files(join(root, 'build', 'kernels', 'snes-auto'), kernelNames),
 		},
 		gngeoData,
 	};
@@ -89,6 +120,28 @@ async function main() {
 	check('gb/config.txt', /^rom = test rom\.gb$/m.test(gbCfg) && /^system = cgb$/m.test(gbCfg));
 	const cmd = new TextDecoder().decode(await gbr.read(gbr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
 	check('cmdline.txt with border', cmd.includes('overscan=6'));
+
+	// SNES header
+	const lo = parseSNESHeader(snesRom({ sram: 1 }), 'x.bin');
+	check('SNES LoROM header', lo !== null && !lo.hiROM && !lo.pal && lo.sramSize === 2048 && lo.title === 'TEST GAME', JSON.stringify(lo));
+	const hi = parseSNESHeader(snesRom({ hiROM: true, country: 2 }), 'x.sfc');
+	check('SNES HiROM PAL header', hi !== null && hi.hiROM && hi.pal && hi.sramSize === 0, JSON.stringify(hi));
+	const copier = concat([new Uint8Array(512), snesRom()]);
+	const ch = parseSNESHeader(copier, 'x.smc');
+	check('SNES copier header skipped', ch !== null && ch.copierHeader && !ch.hiROM, JSON.stringify(ch));
+	check('Satellaview game flagged', parseSNESHeader(snesRom({ satellaview: true }), 'x.smc')?.satellaview === true);
+	check('Game Boy ROM is not SNES', parseSNESHeader(rom, 'x.gb') === null);
+	check('zeros are not SNES', parseSNESHeader(new Uint8Array(0x8000), 'x.sfc') === null);
+
+	// SNES card
+	const snesZip = join(out, 'sdcard-snes.zip');
+	writeFileSync(snesZip, concat(packSNES(assets, { rom: snesRom(), romName: 'test game.sfc', border: true })));
+	check('SNES card zip passes unzip -t', unzipTest(snesZip));
+	const sr = new ZipReader(readFileSync(snesZip));
+	const sk = await sr.read(sr.entries.find((e) => e.name === 'kernel.img')!, inflate);
+	check('SNES card has the SNES kernel', Buffer.from(sk).includes('Snes9x 2002'));
+	const sCfg = new TextDecoder().decode(await sr.read(sr.entries.find((e) => e.name === 'snes/config.txt')!, inflate));
+	check('snes/config.txt', /^rom = test game\.sfc$/m.test(sCfg) && sr.entries.some((e) => e.name === 'snes/test game.sfc'));
 
 	// Driver list
 	const dz = new ZipReader(gngeoData);

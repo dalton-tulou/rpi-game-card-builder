@@ -1,14 +1,23 @@
 #
-# Raspberry Pi Game Card Builder: game emulators on a bare-metal Raspberry Pi
-# 1, Zero, 2, 3 or 4 (Circle + circle-stdlib)
+# Raspberry Pi Game Card Builder: Game Boy (gambatte-speedrun) on
+# a bare-metal Raspberry Pi 1, Zero, 2, 3 or 4 (Circle + circle-stdlib)
 #
 # Usage:
 #   make setup                         # once: newlib + Circle for each Pi model (slow)
-#   make tools                         # only the Arm toolchain and Node.js, if missing
+#   make sdcard                        # Game Boy: kernels + firmware + gb/config.txt in build/sdcard
+#   make kernel MODELS=1               # one model only, for quick work
+#
+# The game is read from the SD card: SD:/gb/config.txt names the ROM and the
+# system (see README).
 #
 # Build-time options (see config.mk for defaults):
+#   SYSTEM       gb
+#   AUDIO        auto | hdmi | pwm | none  (auto: headphone jack, plus HDMI
+#                with an HDMI display; HDMI vs composite video is detected)
+#   PROFILE      0 | 1             (1 = write a CPU profile to SD:/profile.txt)
 #   MODELS       1 2 4             (Circle's RASPPI: 1 = Pi 1 and Zero, 2 = Pi 2, 3
-#                                   and Zero 2, 4 = Pi 4)
+#                                   and Zero 2, 4 = Pi 4; kernel.img, kernel7.img,
+#                                   kernel7l.img, which the firmware picks from)
 #
 
 TOP := $(abspath .)
@@ -19,19 +28,36 @@ include $(TOP)/config.mk
 # one model at a time. The submodule itself stays unbuilt.
 STDLIB_SRC  := $(TOP)/external/circle-stdlib
 STDLIB_ROOT := $(TOP)/stdlib
+# The firmware (bootcode.bin, start*.elf, ...) is downloaded into the
+# submodule's boot directory once.
+BOOT_DIR    := $(STDLIB_SRC)/libs/circle/boot
+GAMBATTE_DIR := $(TOP)/external/gambatte-speedrun/gambatte_core
 BUILD       := $(TOP)/build
 
-# SameBoy's open-source boot ROMs are committed, built: only make bootroms
-# needs RGBDS
+# SameBoy's open-source boot ROMs and the test ROM are committed, built:
+# only make bootroms and make testrom need RGBDS
 BOOTROM_DIR := $(TOP)/bootroms
 DMG_BOOT    := $(BOOTROM_DIR)/dmg_boot.bin
 CGB_BOOT    := $(BOOTROM_DIR)/cgb_boot.bin
 SGB_BOOT    := $(BOOTROM_DIR)/sgb_boot.bin
 AGB_BOOT    := $(BOOTROM_DIR)/agb_boot.bin
 
-.PHONY: all setup stdlib bootroms clean distclean
+TESTROM     := $(TOP)/testrom/sramtest.gb
 
-all: setup
+# Circle's kernel file name for each RASPPI
+KERNEL_NAME_1 := kernel
+KERNEL_NAME_2 := kernel7
+KERNEL_NAME_3 := kernel8-32
+KERNEL_NAME_4 := kernel7l
+
+# Everything that changes the kernel, apart from the model
+VARIANT     := $(SYSTEM)-$(AUDIO)$(if $(filter 1,$(PROFILE)),-profile)
+# The kernels of one variant, under their Circle names
+KERNEL_DIR  := $(BUILD)/kernels/$(VARIANT)
+
+.PHONY: all setup stdlib bootroms testrom kernel kernel-model sdcard firmware check-options clean distclean
+
+all: kernel
 
 # ---------------------------------------------------------------------------
 # Toolchain libraries (newlib + Circle), one build per Pi model
@@ -118,8 +144,8 @@ $(STDLIB_ROOT)/pi%/.fatfs-patched: $(FATFS_PATCH) $(STDLIB_ROOT)/pi%/.built
 	touch $@
 
 # ---------------------------------------------------------------------------
-# Rebuilding the committed boot ROMs (needs RGBDS >= 0.6). Not part of the build:
-# run this after changing SAMEBOY_VERSION.
+# Rebuilding the committed ROMs (needs RGBDS >= 0.6). Not part of the build:
+# run these after changing SAMEBOY_VERSION or testrom/sramtest.asm.
 # ---------------------------------------------------------------------------
 
 SAMEBOY_VERSION := 1.0.5
@@ -132,6 +158,90 @@ bootroms:
 	curl -fsSL https://github.com/LIJI32/SameBoy/archive/refs/tags/v$(SAMEBOY_VERSION).tar.gz | tar -xz -C $(BUILD)
 	$(MAKE) -C $(SAMEBOY_DIR) RGBDS=$(RGBDS) $(addprefix build/bin/BootROMs/,$(notdir $(DMG_BOOT) $(CGB_BOOT) $(SGB_BOOT) $(AGB_BOOT)))
 	cp $(addprefix $(SAMEBOY_DIR)/build/bin/BootROMs/,$(notdir $(DMG_BOOT) $(CGB_BOOT) $(SGB_BOOT) $(AGB_BOOT))) $(BOOTROM_DIR)/
+
+# The bundled test ROM: counts boots / A presses in battery-backed SRAM
+testrom:
+	@mkdir -p $(BUILD)/testrom
+	$(RGBDS)rgbasm -o $(BUILD)/testrom/sramtest.o testrom/sramtest.asm
+	$(RGBDS)rgblink -o $(TESTROM) $(BUILD)/testrom/sramtest.o
+	$(RGBDS)rgbfix -v -p 0xFF -m 0x03 -r 0x02 -t SRAMTEST $(TESTROM)
+
+# ---------------------------------------------------------------------------
+# Option check (build-time)
+# ---------------------------------------------------------------------------
+
+check-options:
+	@case "$(SYSTEM)" in gb) ;; *) echo "SYSTEM must be gb (got '$(SYSTEM)')"; exit 1;; esac
+	@case "$(AUDIO)" in auto|hdmi|pwm|none) ;; *) echo "AUDIO must be auto, hdmi, pwm or none (got '$(AUDIO)')"; exit 1;; esac
+	@case "$(PROFILE)" in 0|1) ;; *) echo "PROFILE must be 0 or 1 (got '$(PROFILE)')"; exit 1;; esac
+	@for m in $(MODELS); do case "$$m" in 1|2|3|4) ;; *) echo "MODELS must be from 1 2 3 4 (got '$$m')"; exit 1;; esac; done
+	@echo "SYSTEM=$(SYSTEM), AUDIO=$(AUDIO), PROFILE=$(PROFILE), MODELS=$(MODELS)"
+
+# ---------------------------------------------------------------------------
+# Kernel
+# ---------------------------------------------------------------------------
+
+# Each model and variant compiles in its own copy of src/ (rsync keeps the
+# file times, so rebuilds are incremental), next to its kernel image.
+OBJ_DIR = $(BUILD)/obj/$(VARIANT)-pi$(MODEL)
+
+KERNEL_ARGS_gb     = GAMBATTE_DIR="$(GAMBATTE_DIR)" \
+		     DMG_BOOT="$(DMG_BOOT)" CGB_BOOT="$(CGB_BOOT)" SGB_BOOT="$(SGB_BOOT)" AGB_BOOT="$(AGB_BOOT)"
+
+kernel: check-options
+	@for m in $(MODELS); do $(MAKE) --no-print-directory kernel-model MODEL=$$m || exit 1; done
+
+kernel-model: $(STDLIB_ROOT)/pi$(MODEL)/.fatfs-patched | $(TOOLCHAIN_DEP)
+	@mkdir -p $(OBJ_DIR) $(KERNEL_DIR)
+	@rsync -a --delete --exclude '*.o' --exclude '*.d' --exclude '/kernel*.img' --exclude '/kernel*.elf' --exclude '/kernel*.lst' \
+		--exclude '/kernel*.map' --exclude '/gambatte/' $(TOP)/src/ $(OBJ_DIR)/
+	@echo "  Pi model $(MODEL): $(KERNEL_NAME_$(MODEL)).img ($(VARIANT))"
+	$(MAKE) -C $(OBJ_DIR) SYSTEM=$(SYSTEM) STDLIB_DIR="$(STDLIB_ROOT)/pi$(MODEL)" \
+		$(KERNEL_ARGS_$(SYSTEM)) AUDIO="$(AUDIO)" PROFILE="$(PROFILE)"
+	cp $(OBJ_DIR)/$(KERNEL_NAME_$(MODEL)).img $(OBJ_DIR)/$(KERNEL_NAME_$(MODEL)).elf $(KERNEL_DIR)/
+
+# ---------------------------------------------------------------------------
+# SD card image contents
+# ---------------------------------------------------------------------------
+
+# Firmware for every model: start.elf for the Pi 1 to 3, start4.elf for the
+# Pi 4, which also needs Circle's ARM stub and its device trees (the Zero 2
+# W too). The Pi 5 is not supported (Circle runs it 64-bit only).
+BOOT_FILES := bootcode.bin start.elf fixup.dat start4.elf fixup4.dat LICENCE.broadcom \
+	      bcm2711-rpi-4-b.dtb bcm2711-rpi-400.dtb bcm2711-rpi-cm4.dtb bcm2710-rpi-zero-2-w.dtb \
+	      armstub7-rpi4.bin
+
+# Downloaded once with curl, at the firmware revision Circle pins in its
+# boot/Makefile (Circle's own target needs wget and downloads every time)
+FIRMWARE_REV  := $(shell sed -n 's/^FIRMWARE ?= *//p' $(BOOT_DIR)/Makefile)
+FIRMWARE_URL  := https://github.com/raspberrypi/firmware/raw/$(FIRMWARE_REV)/boot
+FIRMWARE_DL   := $(filter-out armstub7-rpi4.bin,$(BOOT_FILES))
+FIRMWARE_STAMP := $(BOOT_DIR)/.firmware-$(FIRMWARE_REV)
+
+firmware: $(FIRMWARE_STAMP) $(BOOT_DIR)/armstub7-rpi4.bin
+
+$(FIRMWARE_STAMP):
+	@test -n "$(FIRMWARE_REV)" || { echo "No FIRMWARE revision in $(BOOT_DIR)/Makefile"; exit 1; }
+	@for f in $(FIRMWARE_DL); do \
+		echo "Downloading $$f"; \
+		curl -fsSL -o $(BOOT_DIR)/$$f.part $(FIRMWARE_URL)/$$f && mv $(BOOT_DIR)/$$f.part $(BOOT_DIR)/$$f || exit 1; \
+	done
+	rm -f $(BOOT_DIR)/.firmware-*
+	touch $@
+
+$(BOOT_DIR)/armstub7-rpi4.bin: $(STDLIB_ROOT)/pi4/.built
+	$(MAKE) -C $(STDLIB_ROOT)/pi4/libs/circle/boot/armstub armstub7-rpi4.bin
+	cp $(STDLIB_ROOT)/pi4/libs/circle/boot/armstub/armstub7-rpi4.bin $@
+
+sdcard: kernel firmware
+	@mkdir -p $(BUILD)/sdcard
+	cp $(addprefix $(BOOT_DIR)/,$(BOOT_FILES)) $(BUILD)/sdcard/
+	cp $(KERNEL_DIR)/*.img $(BUILD)/sdcard/
+	cp sdcard/config.txt sdcard/cmdline.txt $(BUILD)/sdcard/
+	@mkdir -p $(BUILD)/sdcard/gb
+	cp sdcard/gb/config.txt $(TESTROM) $(BUILD)/sdcard/gb/
+	@echo "Put the game in gb/ and its file name in gb/config.txt (it starts the SRAM test ROM)."
+	@echo "Copy the contents of build/sdcard to a FAT32-formatted SD card."
 
 clean:
 	rm -rf $(BUILD)

@@ -2,8 +2,44 @@
 
 Turns an SD card into a game cartridge for a Raspberry Pi (1, Zero, 2, 3 or 4): put one game on the card, power on, and it plays.
 
-The emulators run bare-metal on the Pi using [Circle](https://github.com/rsta2/circle) through [circle-stdlib](https://github.com/smuehlst/circle-stdlib) (newlib and the
-C++ standard library), built once for each Pi model.
+The kernel is a Game Boy / Game Boy Color emulator running bare-metal on the Pi using [Circle](https://github.com/rsta2/circle) through [circle-stdlib](https://github.com/smuehlst/circle-stdlib) (newlib and the
+C++ standard library). The Game Boy core is libgambatte from
+[gambatte-speedrun](https://github.com/pokemon-speedrunning/gambatte-speedrun);
+the boot ROMs are [SameBoy](https://github.com/LIJI32/SameBoy)'s open-source
+ones, committed built in `bootroms/`.
+
+The game is read from the SD card, as `gb/config.txt` says, so it can be
+swapped without rebuilding. There is no file browser and no save states.
+Battery-backed cartridge RAM (SRAM) is saved to the SD card.
+
+The kernel logs the frame rate to the serial port, and to `log.txt` on the
+SD card for the first 30 seconds, every 5 seconds.
+
+The kernel is for personal use only: see [Licence](#licence).
+
+## Game Boy settings
+
+`gb/config.txt` on the SD card (`make sdcard` puts a sample there, which
+starts the SRAM test ROM):
+
+```
+rom = tetris.gb      # a file in gb/, or a full path such as SD:/roms/tetris.gb
+system = auto        # auto, dmg, cgb, sgb or gba
+palette = auto       # DMG game on cgb or gba: auto, or a combo such as left+b
+```
+
+- `system = auto` reads header byte `0x143`: games that support the Game
+  Boy Color run as one, everything else on an original Game Boy (`dmg`).
+  `dmg` or `sgb` with a Game Boy Color-only game is an error.
+- `cgb` runs an original Game Boy game the way a real Game Boy Color does:
+  its boot ROM colours it in from a table of titles.
+- `palette` applies only then. `auto` takes the boot ROM's choice. A combo
+  such as `left+b` is held during the boot animation, as on a real Game Boy
+  Color, and released when the game starts.
+- `sgb` is a Super Game Boy: the game's SGB palettes, but no border.
+  `gba` is a Game Boy Advance running a Game Boy Color game.
+- If the file or the ROM is missing or wrong, the ACT LED blinks 6 times in a
+  row and the reason is in `log.txt`.
 
 ## Requirements
 
@@ -33,9 +69,11 @@ SHA-256):
   if it is new enough, else Homebrew's. Set `NODE` to use another.
 
 `make tools` fetches whatever is missing without building anything. The
-boot ROMs are committed built; only rebuilding them needs RGBDS 0.6 or newer
+firmware is downloaded the first time too. The boot ROMs and the test ROM
+are committed built; only rebuilding them needs RGBDS 0.6 or newer
 (`brew install rgbds`, or the distribution's `rgbds` package): `make bootroms`
-downloads SameBoy's source and builds them.
+downloads SameBoy's source and builds them, `make testrom` assembles
+`testrom/sramtest.asm`.
 
 Tested on macOS with GCC 15.3.rel2, Node.js 24.1 and RGBDS 1.0.4. Linux is
 untested on a real machine; the macOS test builds on a case-sensitive
@@ -48,19 +86,131 @@ git submodule update --init
 git -C external/circle-stdlib submodule update --init libs/circle libs/circle-newlib
 git -C external/gambatte-speedrun submodule update --init
 make setup          # once: newlib + Circle for each Pi model, in stdlib/ (slow)
+make sdcard         # kernels, config, firmware and gb/ in build/sdcard/
 ```
 
+Copy `build/sdcard/*` to a FAT32-formatted SD card, then put the game in
+`gb/` and its file name in `gb/config.txt`.
+
+### Options
+
+| Variable      | Values                         | Default            |
+|---------------|--------------------------------|--------------------|
+| `AUDIO`       | `auto`, `hdmi`, `pwm`, `none`  | `auto` (headphone jack, plus HDMI with an HDMI display) |
+| `PROFILE`     | `0`, `1`                       | `0`                |
+| `MODELS`      | `1`, `2`, `3`, `4` (Circle's RASPPI) | `1 2 4`          |
+| `GAMBATTE_OPT` | compiler flags for libgambatte | `-O3 -fomit-frame-pointer` (`src/Makefile`) |
+
+`AUDIO=none` is for running in QEMU, which has no PWM or HDMI audio:
+`qemu-system-arm -M raspi0 -bios build/kernels/gb-none/kernel.img -serial stdio`
+(Pi 1 kernel). QEMU cannot run the 32-bit Pi 2, 3 and 4 kernels as they are:
+it does not park the extra cores or set the timer the way the Pi firmware
+does, and it cannot start the Pi 3 and 4 CPUs in 32-bit mode.
+
+Kernels go to `build/kernels/<system>-<audio>/`, one per model; each model
+and option set compiles in its own directory under `build/obj/`.
+`MODELS=1` builds only the Pi 1 kernel, which is quicker while working on
+the code.
+
 - Put your own defaults in `config.local.mk` (not tracked).
+
+## Profiling
+
+Build with `make sdcard PROFILE=1 ...`. From 30 s after boot the kernel samples
+the CPU 10,000 times a second for 60 s. Only gameplay counts, so be past the
+title screen and menus by then. It then
+writes `profile.txt` to the SD card and blinks the LED quickly ten times. Put
+the card back in the Mac and run:
+
+```bash
+node tools/profile-report.ts /Volumes/GBPI/profile.txt
+```
+
+It needs the kernel's `.elf` from the same build, by default
+`build/kernels/gb-auto-profile/kernel.elf` (the Pi 1's; pass `kernel7.elf` or
+`kernel7l.elf` as a second argument for a profile taken on a Pi 2/3 or 4). The serial log also shows
+per-frame times for each part of the main loop every 5 s.
+
+## Hardware
+
+- **Models:** Raspberry Pi 1 (A, B, A+, B+), Zero and Zero W, Pi 2, Pi 3,
+  Zero 2 W, Pi 4 and Pi 400. The card holds one kernel per chip family
+  (`kernel.img`, `kernel7.img`, `kernel7l.img`) and the firmware for all of
+  them, and the Pi starts the one it needs, so the same card works in any of
+  them. The Pi 5 is not supported: Circle runs it only in 64-bit mode.
+- **Display:** HDMI, or the composite (analog) out when no HDMI display is
+  connected at power-on; the same kernel does both. The kernel finds out
+  which one the firmware chose and sizes the framebuffer to the display's
+  aspect ratio, and the GPU scales it to the whole screen with
+  nearest-neighbour scaling. HDMI runs at 1280x720, where the Game Boy's
+  256x144 framebuffer is exactly 5x. Composite is 4:3, NTSC by default; set
+  `sdtv_mode=2` in `config.txt` for PAL. The Pi 1 B has an RCA socket;
+  the A+, B+, 2, 3 and 4 have composite on the 3.5 mm jack (a TRRS cable);
+  the Zero has two solder pads. The Pi 4's composite out is turned on in
+  `config.txt` (`enable_tvout=1`).
+- **CRT border:** on composite the picture is drawn smaller, with a black
+  border of 6 % of its size on each side, so the TV's bezel does not hide
+  its edges. Set `overscan=N` (0 to 20, percent per side) in `cmdline.txt`
+  to change it; HDMI always shows the whole picture.
+- **Sound:** the 3.5 mm headphone jack always, and HDMI as well when the
+  display is on HDMI (`AUDIO=auto`). With HDMI in use both run at 48 kHz,
+  else the jack runs at 32 kHz. `AUDIO=hdmi` or `AUDIO=pwm` picks only one.
+- **Input:** USB gamepad or USB keyboard (hot-pluggable).
+  - Gamepad: the first time a pad is plugged in, a button setup screen
+    asks for each button in turn (up, down, left, right, A, B, ..., start)
+    while the game waits. Press the control you want for the one shown.
+    Pressing one that is already used leaves the function unassigned, for
+    pads with fewer buttons. The result is saved as
+    `keymap-<system>-<vendor>-<product>.txt` in the root of the SD card,
+    one file per pad model, for example `keymap-gb-0e8f-3013.txt`.
+    Delete the file to run the setup again, or edit it: each line is
+    `<function> = button N`, `axis N +` or `-`, `hat 1 up` (`down`,
+    `left`, `right`) or `none`.
+  - Keyboard: arrows; Z = B; X = A; Enter = Start; Right Shift or
+    Backspace = Select.
+- **Log:** serial, 115200 8N1 on GPIO 14 (TX) and 15 (RX).
+
+## Saves
+
+Saves go to `saves/<TITLE>-<ROMCRC>.sav` on the SD card, one per game. The kernel checks
+SRAM twice a second and writes about a second after the game stops changing
+it. The file holds two alternating slots, each with a CRC, so pulling the
+power during a write keeps the previous save.
+
+The Pi has no real-time clock. Games with a cartridge clock (MBC3 RTC) see
+the time continue only while powered.
+
+## Test ROM
+
+`testrom/sramtest.asm` (committed built as `testrom/sramtest.gb`) shows:
+
+- **Row 4:** a 16-bit counter in SRAM, in binary (dark = 1). It goes up by
+  one on every boot and on every press of A.
+- **Row 8:** live buttons: Down Up Left Right Start Select B A.
+
+A counter that keeps increasing across power cycles means SRAM persistence
+works.
 
 ## Layout
 
 ```
 Makefile, config.mk     build entry point and options
+src/                    Circle kernel
+  kernel.*              hardware setup and main loop
+  emulator.*            gambatte setup: ROM, system, boot ROM, sound, palette combo
+  gb/                   gb/config.txt reader, .incbin of the boot ROMs,
+                        crc32() in place of zlib
+  video.*  audio.*      framebuffer and sound output
+  input.*  sram.*       USB input and save persistence
+  keymapmenu.*          button setup screen
 bootroms/               SameBoy's boot ROMs, built (make bootroms rebuilds them)
-patches/                Circle's FatFs, patched to read neighbouring clusters with one
-                        SD command (fatfs-contiguous.patch), applied at build time
+testrom/                SRAM and input test ROM (RGBDS), source and built ROM
+patches/                Pi-specific changes, applied to copies at build time: Circle's
+                        FatFs (fatfs-contiguous.patch: one SD command for clusters that
+                        follow each other on the card)
 stdlib/                 circle-stdlib built per Pi model by make setup (not tracked)
-tools/                  configure-stdlib.ts
+tools/                  profile-report.ts, configure-stdlib.ts
+sdcard/                 config.txt and cmdline.txt for the boot partition, gb/config.txt
 external/gambatte-speedrun  submodule (libgambatte in its gambatte_core submodule)
 external/circle-stdlib  submodule, v21 (pins Circle)
 ```
@@ -69,4 +219,8 @@ external/circle-stdlib  submodule, v21 (pins Circle)
 
 The source in this repository is under the MIT licence (`LICENSE`),
 except the patches in `patches/`: they change other projects' code and come
-under those projects' licences.
+under those projects' licences. The kernels built from it are another matter.
+
+Circle and circle-stdlib are GPLv3. libgambatte is GPL version 2 only, which
+cannot be combined with GPLv3, so the Game Boy kernel image is for personal
+use only and must not be distributed. SameBoy's boot ROMs are MIT (`bootroms/LICENSE`).

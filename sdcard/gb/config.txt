@@ -1,0 +1,19 @@
+# Game Boy settings, read at power-on.
+
+# The game: a .gb or .gbc file in this folder (gb/ on the SD card), or a
+# full path such as SD:/roms/tetris.gb
+rom = sramtest.gb
+
+# The hardware to emulate:
+#   auto  Game Boy Color for games that support it, else the original Game Boy
+#   dmg   original Game Boy
+#   cgb   Game Boy Color; original Game Boy games are coloured in by the
+#         boot ROM, as on a real Game Boy Color
+#   sgb   Super Game Boy (its colour palettes, no border)
+#   gba   Game Boy Advance in Game Boy Color mode
+system = auto
+
+# Colours for an original Game Boy game on cgb or gba, as the button combo a
+# real Game Boy Color reads during its boot logo: auto (the boot ROM's choice
+# for that game), or a direction with optional a and b, e.g. left+b, up+a
+palette = auto

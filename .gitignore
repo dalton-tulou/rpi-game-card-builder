@@ -1,5 +1,33 @@
 /build/
 /stdlib/
 /config.local.mk
+/games/
+/src/*.o
+/src/*.d
+/src/*.elf
+/src/*.img
+/src/*.lst
+/src/*.map
+/src/gambatte/
+/src/gb/*.o
+/src/gb/*.d
 .DS_Store
+
+# Games and BIOS files never go in the repository
+*.gb
+*.gbc
+*.cgb
+*.sgb
+*.zip
+*.sp1
+*.lo
+*.sfix
+*.sfx
+*.sm1
+*.rom
+/games/
+/roms/
+
+# The bundled test ROM is built from testrom/sramtest.asm
+!/testrom/sramtest.gb
 /.tools/

@@ -1,8 +1,15 @@
 # Default build configuration. Override on the command line, e.g.
-#   make MODELS=1
-# or create config.local.mk (not tracked) with your own defaults.
+#   make AUDIO=pwm
+# or create config.local.mk (not tracked) with your own defaults. The game
+# and its settings are not build options: they are read from the SD card.
 
 -include $(TOP)/config.local.mk
+
+# gb:     Game Boy / Game Boy Color (gambatte-speedrun), ROM and settings
+#         read from SD:/gb/config.txt.
+SYSTEM ?= gb
+
+PROFILE ?= 0
 
 # Raspberry Pi models to build kernels for (Circle's RASPPI), all of which go
 # on the SD card; the firmware starts the one for the Pi it runs on:
@@ -12,6 +19,16 @@
 #   4  kernel7l.img  Pi 4, Pi 400
 # The Pi 5 is not supported. MODELS=1 builds quicker while working on the code.
 MODELS ?= 1 2 4
+
+# Video goes to HDMI or the composite (analog) out, whichever the firmware
+# picked at power-on (composite when no HDMI display answers); the kernel
+# shapes the picture for it.
+#
+# auto: sound on the 3.5 mm headphone jack always, and on HDMI too when the
+#       display is on HDMI
+# hdmi, pwm: only HDMI, only the headphone jack
+# none: no sound (QEMU)
+AUDIO ?= auto
 
 # Tools the build downloads when the machine has none that fits (the Arm
 # GNU Toolchain, Node.js), at pinned versions: macOS (Apple silicon) and

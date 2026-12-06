@@ -1,0 +1,45 @@
+# Raspberry Pi firmware configuration for Raspberry Pi Game Card Builder
+
+# 1280x720 @ 60 Hz (CEA mode 4). The kernel sizes its framebuffer to this
+# display (256x144 for the Game Boy, which the GPU scales by exactly 5x).
+hdmi_group=1
+hdmi_mode=4
+# Send audio over HDMI even if the display looks like DVI
+hdmi_drive=2
+disable_overscan=1
+
+# Analog video out (used automatically when no HDMI display is connected at
+# power-on). 0 = NTSC (default), 2 = PAL.
+#sdtv_mode=2
+# 4:3 picture
+sdtv_aspect=1
+
+# Nearest-neighbour scaling for sharp pixels
+scaling_kernel=8
+
+# Less GPU memory, more for the ARM
+gpu_mem=32
+
+# Optional overclock for the Pi 1 ("Turbo" preset): uncomment the lines
+# below [pi1] if a game is too slow there. Needs a good power supply and
+# cooling. The [pi1] line keeps them away from faster models, which these
+# values would slow down.
+[pi1]
+#arm_freq=1000
+#core_freq=500
+#sdram_freq=600
+#over_voltage=6
+[all]
+
+# Every model runs a 32-bit kernel: kernel.img (Pi 1, Zero), kernel7.img
+# (Pi 2, 3, Zero 2 W), kernel7l.img (Pi 4, 400).
+arm_64bit=0
+
+[pi4]
+kernel=kernel7l.img
+armstub=armstub7-rpi4.bin
+# The Pi 4's composite out (3.5 mm jack) is off unless enabled; it then runs
+# the GPU core a little slower, which does not matter here.
+enable_tvout=1
+
+[all]

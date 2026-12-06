@@ -1,0 +1,95 @@
+//
+// video.h - the emulated screen on a GPU-scaled framebuffer
+//
+#ifndef _video_h
+#define _video_h
+
+#include <circle/bcmframebuffer.h>
+#include <circle/types.h>
+#include <stdint.h>
+
+
+// The emulated screen is centred in a framebuffer with the display's aspect
+// ratio, which the GPU scales to the whole screen. The firmware drives HDMI
+// if a display answers there at power-on, else the composite (analog) out;
+// Initialize() finds out which and sizes the framebuffer to match:
+//   HDMI: the display's own aspect ratio, e.g. 16:9 at 1280x720 gives
+//         256x144 for the Game Boy (exactly 5x) and 398x224 for the Neo Geo
+//   composite: 4:3 (sdtv_aspect=1), never narrower than the emulated
+//         screen, plus a black border of nOverscan percent of the picture
+//         size on each side, so a CRT's bezel does not hide the edges
+#define SCREEN_WIDTH		160
+#define SCREEN_HEIGHT		144
+#define SCREEN_DEPTH		32
+typedef uint32_t TScreenPixel;	// gambatte's pixel type (RGB32)
+
+class CVideo
+{
+public:
+	CVideo (void);
+	~CVideo (void);
+
+	// nOverscan: border on composite out, percent of the picture on each
+	// side (0 to 20); HDMI shows the whole picture
+	boolean Initialize (unsigned nOverscan);
+
+	// TRUE if the firmware drives an HDMI display (FALSE: composite out).
+	// Valid after Initialize().
+	boolean IsHDMI (void) const	{ return m_bHDMI; }
+
+	// gambatte renders into this buffer (SCREEN_WIDTH x SCREEN_HEIGHT)
+	uint32_t *GetPixelBuffer (void)	{ return m_Pixels; }
+
+	// Where Present() copies the picture from (pitch in pixels)
+	void SetSource (const TScreenPixel *pSource, unsigned nPitch)
+	{
+		m_pSource = pSource;
+		m_nSourcePitch = nPitch;
+	}
+
+	const TScreenPixel *GetSource (unsigned *pPitch) const
+	{
+		*pPitch = m_nSourcePitch;
+		return m_pSource;
+	}
+
+	// A complete frame is in the source buffer.
+	void FrameReady (void)		{ m_bFrameReady = TRUE; }
+
+	// Copies the latest frame into the back buffer, flips and waits for
+	// the display's vertical sync (paces the main loop at the display's
+	// rate). Returns how many vsyncs passed since the last call's without
+	// a frame: 0 when the frame was ready in time, more when the work took
+	// longer than a refresh (none after a pause of over MaxMissed).
+	unsigned Present (void);
+
+private:
+	static boolean DetectHDMI (void);
+
+private:
+	void ClearBuffer (unsigned nBuffer);
+	TScreenPixel *GetBufferLine (unsigned nBuffer, unsigned nLine);
+
+private:
+	CBcmFrameBuffer *m_pFrameBuffer;
+	boolean m_bHDMI;
+	unsigned m_nWidth;		// framebuffer size
+	unsigned m_nHeight;
+	unsigned m_nOffsetX;		// picture position in the framebuffer
+	unsigned m_nOffsetY;
+	unsigned m_nBackBuffer;
+	volatile boolean m_bFrameReady;
+
+	const TScreenPixel *m_pSource;
+	unsigned m_nSourcePitch;
+
+	// Vsync timing: when the last one passed, and the refresh period as
+	// measured (system timer ticks, microseconds)
+	unsigned m_nLastVSync;
+	unsigned m_nPeriod;
+	static const unsigned MaxMissed = 8;
+
+	uint32_t m_Pixels[SCREEN_WIDTH * SCREEN_HEIGHT];
+};
+
+#endif

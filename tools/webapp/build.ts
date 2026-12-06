@@ -1,0 +1,101 @@
+// Builds the Raspberry Pi Game Card Builder: one HTML file with the page's script, GnGeo's
+// driver list and every file the card needs (gzipped, base64) inside it.
+//
+//   node tools/webapp/build.ts --src tools/webapp --out <html>   (make webapp)
+//                  --gb-kernels <dir> --neogeo-kernels <dir>   (kernel*.img in each)
+//                  --boot <firmware dir> --boot-files "<names>"
+//                  --config-txt <file> --gngeo-data <zip>
+//
+// The kernels may not be distributed (see README), so neither may this file.
+
+import { build } from 'esbuild';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { gzipSync, inflateRawSync } from 'zlib';
+import { parseDrv, type Driver } from './src/drivers.ts';
+import { ZipReader } from './src/zip.ts';
+
+function args(): Record<string, string> {
+	const out: Record<string, string> = {};
+	const a = process.argv.slice(2);
+	for (let i = 0; i < a.length; i += 2) {
+		if (!a[i].startsWith('--') || a[i + 1] === undefined) throw new Error(`bad argument ${a[i]}`);
+		out[a[i].slice(2)] = a[i + 1];
+	}
+	for (const k of ['src', 'out', 'gb-kernels', 'neogeo-kernels', 'boot', 'boot-files', 'config-txt', 'gngeo-data'])
+		if (!out[k]) throw new Error(`missing --${k}`);
+	return out;
+}
+
+async function drivers(gngeoData: Uint8Array): Promise<Driver[]> {
+	const zip = new ZipReader(gngeoData);
+	const out: Driver[] = [];
+	// Zip order, as the kernel walks it (the first of equal matches wins)
+	const files = zip.files.filter((e) => /^rom\/.*\.drv$/.test(e.name)).sort((x, y) => x.localOffset - y.localOffset);
+	for (const e of files) {
+		const d = parseDrv(await zip.read(e, async (raw) => inflateRawSync(raw)));
+		if (d) out.push(d);
+	}
+	if (out.length < 100) throw new Error(`only ${out.length} drivers in gngeo_data.zip`);
+	return out;
+}
+
+function escapeScript(s: string): string {
+	return s.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
+}
+
+async function main() {
+	const a = args();
+	const srcDir = a.src;
+
+	// Element ids: asset-<group>:<file name on the card>
+	const files: Record<string, string> = {
+		'config:config.txt': a['config-txt'],
+		'data:gngeo_data.zip': a['gngeo-data'],
+	};
+	for (const name of a['boot-files'].split(/\s+/).filter(Boolean)) files[`boot:${name}`] = join(a.boot, name);
+	for (const system of ['gb', 'neogeo']) {
+		const dir = a[`${system}-kernels`];
+		const kernels = readdirSync(dir).filter((f) => /^kernel.*\.img$/.test(f));
+		if (kernels.length === 0) throw new Error(`no kernel*.img in ${dir}`);
+		for (const k of kernels) files[`${system}:${k}`] = join(dir, k);
+	}
+	let assets = '';
+	for (const [id, path] of Object.entries(files)) {
+		const data = readFileSync(path);
+		assets += `<script type="application/octet-stream" id="asset-${id}" data-size="${data.length}">` +
+			gzipSync(data, { level: 9 }).toString('base64') + '</script>\n';
+	}
+	console.log(`kernels: ${Object.keys(files).filter((k) => /^(gb|neogeo):/.test(k)).join(', ')}`);
+
+	const driverList = await drivers(readFileSync(a['gngeo-data']));
+
+	const script = await build({
+		entryPoints: [join(srcDir, 'src', 'main.ts')],
+		bundle: true,
+		format: 'iife',
+		target: 'es2022',
+		minify: true,
+		write: false,
+		logLevel: 'warning',
+	});
+
+	const template = readFileSync(join(srcDir, 'src', 'page.html'), 'utf8');
+	const now = new Date();
+	const pad = (n: number) => String(n).padStart(2, '0');
+	const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+	const html = template
+		.replace('<!--BUILT-->', stamp)
+		.replace('<!--ASSETS-->', () => assets +
+			`<script type="application/json" id="drivers">${escapeScript(JSON.stringify(driverList))}</script>`)
+		.replace('<!--SCRIPT-->', () => `<script>${escapeScript(script.outputFiles[0].text)}</script>`);
+
+	mkdirSync(dirname(a.out), { recursive: true });
+	writeFileSync(a.out, html);
+	console.log(`${a.out}: ${(html.length / 1048576).toFixed(1)} MB, ${driverList.length} Neo Geo drivers`);
+}
+
+main().catch((e) => {
+	console.error(e instanceof Error ? e.message : e);
+	process.exit(1);
+});

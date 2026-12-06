@@ -97,6 +97,8 @@ endif
 endif
 export NODE
 NODE_DEP := $(filter $(NODE_DIR)/bin/node,$(NODE))
+# npm from the same installation
+NODE_BIN = $(patsubst %/,%,$(dir $(shell command -v $(NODE))))
 
 # Directory prefix for rgbasm/rgblink/rgbfix/rgbgfx, with trailing slash,
 # or empty to use $PATH. Needs RGBDS >= 0.6.

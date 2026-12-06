@@ -17,6 +17,38 @@ SD card for the first 30 seconds, every 5 seconds.
 
 Both kernels are for personal use only: see [Licence](#licence).
 
+The easiest way to make an SD card is the [builder page](#the-builder-page):
+drop a game on it and it gives you a zip to extract onto the card.
+
+## The builder page
+
+`make webapp` builds both kernels and puts them, the Pi firmware and GnGeo's
+driver list into one page, `build/webapp/game-card-builder.html` (about 9 MB).
+Open it from disk in Chrome, Safari or Firefox; it works offline and nothing
+leaves the computer.
+
+- Drop a Game Boy ROM (`.gb`, `.gbc`, or a zip holding one) or a Neo Geo
+  game zip. The page reads the Game Boy header (title, colour support) or
+  matches the zip's CRCs against GnGeo's driver list the way the kernel does,
+  and says which game it is or which files are missing.
+- Game Boy: pick Game Boy or Game Boy Color (only Color for Color-only
+  games). Other settings (`sgb`, `gba`, `palette`) are made by editing
+  `gb/config.txt` afterwards.
+- Neo Geo: a second box appears for the BIOS: `neogeo.zip` or the loose
+  files. Each file is found by CRC, checked against its data, and written to
+  the card's `neogeo.zip` under the name the kernel looks for. BIOS files
+  inside the game zip are used too. The game is repacked uncompressed, which
+  loads much faster on the Pi.
+- The file name on the card can be changed; the page writes it into
+  `gb/config.txt` or `neogeo/config.txt`.
+- CRT border on or off sets `overscan=` in `cmdline.txt`.
+
+Extract the zip onto the card's top level and let it replace what is there.
+Saves and button setups are not in the zip, so they survive. The page
+contains the kernels, so it is for personal use only, like them: do not put
+it online or pass it on. Its source is `tools/webapp/` (TypeScript, bundled
+with esbuild, which `make webapp` installs there the first time).
+
 ## Game Boy settings
 
 `gb/config.txt` on the SD card (`make sdcard` puts a sample there, which
@@ -87,6 +119,7 @@ git -C external/circle-stdlib submodule update --init libs/circle libs/circle-ne
 git -C external/gambatte-speedrun submodule update --init
 make setup          # once: newlib + Circle for each Pi model, in stdlib/ (slow)
 make sdcard         # kernels, config, firmware and gb/ in build/sdcard/
+make check          # optional: type-checks the TypeScript (installs TypeScript)
 ```
 
 Copy `build/sdcard/*` to a FAT32-formatted SD card, then put the game in
@@ -252,7 +285,7 @@ patches/                Pi-specific changes, applied to copies at build time: th
                         (src/Makefile also rewrites DrZ80's SWP instructions, which the
                         Pi 4's ARMv8 CPU lacks)
 stdlib/                 circle-stdlib built per Pi model by make setup (not tracked)
-tools/                  profile-report.ts, configure-stdlib.ts
+tools/                  profile-report.ts, configure-stdlib.ts; webapp/, the builder page
 sdcard/                 config.txt and cmdline.txt for the boot partition, gb/config.txt
 external/gambatte-speedrun  submodule (libgambatte in its gambatte_core submodule)
 external/circle-stdlib  submodule, v21 (pins Circle)

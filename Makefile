@@ -6,6 +6,8 @@
 #   make setup                         # once: newlib + Circle for each Pi model (slow)
 #   make sdcard                        # Game Boy: kernels + firmware + gb/config.txt in build/sdcard
 #   make SYSTEM=neogeo sdcard          # Neo Geo (GnGeo)
+#   make webapp                        # all kernels in build/webapp/game-card-builder.html,
+#                                      # a page that makes SD card zips (local use only)
 #   make kernel MODELS=1               # one model only, for quick work
 #
 # The game is read from the SD card: SD:/gb/config.txt names the ROM and the
@@ -57,7 +59,7 @@ VARIANT     := $(SYSTEM)-$(AUDIO)$(if $(filter 1,$(PROFILE)),-profile)
 # The kernels of one variant, under their Circle names
 KERNEL_DIR  := $(BUILD)/kernels/$(VARIANT)
 
-.PHONY: all setup stdlib bootroms testrom kernel kernel-model sdcard firmware check-options clean distclean
+.PHONY: all setup stdlib bootroms testrom kernel kernel-model sdcard firmware webapp check check-options clean distclean
 
 all: kernel
 
@@ -76,6 +78,9 @@ RUN_TS := $(NODE) --disable-warning=ExperimentalWarning
 check-node: $(NODE_DEP)
 	@$(NODE) -e 'process.exit(process.features.typescript ? 0 : 1)' 2>/dev/null || \
 		{ echo "Needs Node.js 22.18 or newer (found $(NODE): $$($(NODE) --version 2>/dev/null || echo none)). Set NODE=/path/to/node."; exit 1; }
+
+# npm of the Node.js in use
+NPM = PATH="$(NODE_BIN):$$PATH" npm --no-fund --no-audit
 
 # ---------------------------------------------------------------------------
 # Downloaded tools (see config.mk): only when the machine has none that fits
@@ -255,6 +260,35 @@ else
 	@echo "Put the game in gb/ and its file name in gb/config.txt (it starts the SRAM test ROM)."
 endif
 	@echo "Copy the contents of build/sdcard to a FAT32-formatted SD card."
+
+# ---------------------------------------------------------------------------
+# SD card builder page: both kernels, the firmware and the page's script in
+# one HTML file. Contains the kernels, so it is for personal use only.
+# ---------------------------------------------------------------------------
+
+WEBAPP     := $(BUILD)/webapp
+WEBAPP_SRC := $(TOP)/tools/webapp
+
+# The page's script is bundled with esbuild, the only package the build
+# installs; TypeScript is for make check.
+webapp: firmware check-node
+	@mkdir -p $(WEBAPP)
+	$(MAKE) SYSTEM=gb kernel
+	$(MAKE) SYSTEM=neogeo kernel
+	@[ -d $(WEBAPP_SRC)/node_modules/esbuild ] || (cd $(WEBAPP_SRC) && $(NPM) install --omit=dev)
+	$(RUN_TS) $(WEBAPP_SRC)/build.ts --src $(WEBAPP_SRC) \
+		--out $(WEBAPP)/game-card-builder.html \
+		--gb-kernels $(BUILD)/kernels/gb-$(AUDIO) --neogeo-kernels $(BUILD)/kernels/neogeo-$(AUDIO) \
+		--boot $(BOOT_DIR) --boot-files "$(BOOT_FILES)" --config-txt $(TOP)/sdcard/config.txt \
+		--gngeo-data $(GNGEO_DIR)/gngeo/gngeo.dat/gngeo_data.zip
+	@echo "Open build/webapp/game-card-builder.html in a browser. Do not share it (see README)."
+
+# Type-checks the TypeScript tools and the page's script (installs
+# TypeScript in tools/webapp the first time)
+check: check-node
+	@[ -d $(WEBAPP_SRC)/node_modules/typescript ] || (cd $(WEBAPP_SRC) && $(NPM) install)
+	cd $(WEBAPP_SRC) && $(NODE) node_modules/typescript/bin/tsc -p .
+	@echo "TypeScript checks passed"
 
 clean:
 	rm -rf $(BUILD)

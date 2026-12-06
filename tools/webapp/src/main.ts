@@ -1,0 +1,338 @@
+// The Raspberry Pi Game Card Builder page
+
+import { type BiosFile, type Candidate, extraBios, fileCandidate, findBios, readBios, REQUIRED_BIOS, zipCandidates } from './bios.ts';
+import { detectDriver, type Driver, isBiosRegion } from './drivers.ts';
+import { type GBHeader, MAX_ROM_SIZE, parseGBHeader } from './gb.ts';
+import { type Assets, type FileSet, type GBSystem, neoGeoFileName, packGB, packNeoGeo, safeFileName } from './pack.ts';
+import { baseName, browserInflate, isZip, ZipError, ZipReader } from './zip.ts';
+
+type Game =
+	| { kind: 'gb'; rom: Uint8Array; header: GBHeader; name: string; from: string }
+	| { kind: 'neogeo'; zip: ZipReader; driver: Driver; name: string; candidates: Candidate[] };
+
+let game: Game | null = null;
+let biosCandidates: Candidate[] = [];
+let biosMessage = '';
+let busy = false;
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const el = (tag: string, cls?: string, text?: string) => {
+	const e = document.createElement(tag);
+	if (cls) e.className = cls;
+	if (text !== undefined) e.textContent = text;
+	return e;
+};
+
+const drivers: Driver[] = JSON.parse($('drivers').textContent ?? '[]');
+
+function show(id: string, visible: boolean) {
+	$(id).classList.toggle('hidden', !visible);
+}
+
+function status(text: string, cls = '') {
+	const s = $('status');
+	s.textContent = text;
+	s.className = cls;
+}
+
+function mb(n: number) {
+	return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`;
+}
+
+async function readFile(f: File): Promise<Uint8Array> {
+	return new Uint8Array(await f.arrayBuffer());
+}
+
+/* ---------------------------------------------------------------- the game */
+
+class Rejected extends Error {}
+
+async function identify(file: File): Promise<Game> {
+	const data = await readFile(file);
+	if (!isZip(data)) {
+		const header = parseGBHeader(data, file.name);
+		if (!header) throw new Rejected(`${file.name} is neither a Game Boy ROM nor a zip file.`);
+		return gbGame(data, header, file.name, file.name);
+	}
+
+	const zip = new ZipReader(data);
+	const crcs = new Set(zip.files.map((e) => e.crc));
+	const found = detectDriver(drivers, crcs);
+	if (found.driver) {
+		return {
+			kind: 'neogeo',
+			zip,
+			driver: found.driver,
+			name: neoGeoFileName(file.name, found.driver),
+			candidates: zipCandidates(zip, file.name),
+		};
+	}
+
+	// A zipped Game Boy ROM
+	const gbEntries = zip.files.filter((e) => /\.(gb|gbc|cgb|sgb)$/i.test(e.name)).sort((a, b) => b.size - a.size);
+	if (gbEntries.length > 0) {
+		const e = gbEntries[0];
+		if (e.size > MAX_ROM_SIZE) throw new Rejected(`${e.name} is too large for a Game Boy ROM.`);
+		const rom = await zip.read(e, browserInflate);
+		const header = parseGBHeader(rom, e.name);
+		if (!header) throw new Rejected(`${e.name} in ${file.name} is not a Game Boy ROM.`);
+		return gbGame(rom, header, baseName(e.name), `${baseName(e.name)} from ${file.name}`);
+	}
+
+	if (findBios(REQUIRED_BIOS, zipCandidates(zip, file.name)).size > 0 && zip.files.length < 40) {
+		throw new Rejected(`${file.name} looks like the Neo Geo BIOS. Drop a game first; the BIOS goes in the second box.`);
+	}
+	if (found.closest && found.missing) {
+		const names = found.missing.map((r) => r.file).join(', ');
+		throw new Rejected(
+			`${file.name} looks like ${found.closest.longName} (${found.closest.name}), but lacks ${found.missing.length} ` +
+				`of its files: ${names}. It needs a complete, non-merged set (a clone set must also hold its parent's files).`,
+		);
+	}
+	throw new Rejected(`${file.name} is not a Neo Geo game GnGeo knows, and holds no Game Boy ROM.`);
+}
+
+function gbGame(rom: Uint8Array, header: GBHeader, name: string, from: string): Game {
+	if (rom.length > MAX_ROM_SIZE) throw new Rejected(`${name} is too large for a Game Boy ROM.`);
+	let safe = safeFileName(name, 'game.gb');
+	if (safe.toLowerCase() === 'config.txt') safe = 'game.gb';
+	return { kind: 'gb', rom, header, name: safe, from };
+}
+
+async function dropGame(file: File) {
+	status('');
+	show('after', false);
+	try {
+		game = await identify(file);
+		if (game.kind === 'gb') {
+			const cgb = game.header.cgb;
+			const pick = cgb === 'none' ? 'dmg' : 'cgb';
+			for (const r of document.querySelectorAll<HTMLInputElement>('input[name=gb-system]')) {
+				r.checked = r.value === pick;
+				r.disabled = r.value === 'dmg' && cgb === 'only';
+			}
+		}
+		$<HTMLInputElement>('file-name').value = game.name;
+	} catch (e) {
+		game = null;
+		const msg = e instanceof Rejected || e instanceof ZipError ? e.message : `Could not read ${file.name}: ${e}`;
+		render();
+		status(msg, 'bad');
+		return;
+	}
+	render();
+}
+
+/* ---------------------------------------------------------------- the BIOS */
+
+async function dropBios(files: File[]) {
+	const added: Candidate[] = [];
+	biosMessage = '';
+	for (const f of files) {
+		const data = await readFile(f);
+		if (isZip(data)) {
+			try {
+				added.push(...zipCandidates(new ZipReader(data), f.name));
+			} catch (e) {
+				biosMessage = `${f.name}: ${e instanceof Error ? e.message : e}`;
+			}
+		} else if (data.length <= 1024 * 1024) {
+			added.push(fileCandidate(f.name, data));
+		}
+	}
+	// The newest drop comes first
+	biosCandidates = [...added, ...biosCandidates];
+	if (added.length > 0 && findBios([...REQUIRED_BIOS], added).size === 0 && !biosMessage) {
+		biosMessage = `No BIOS files found in ${files.map((f) => f.name).join(', ')}.`;
+	}
+	render();
+}
+
+function wantedBios(driver: Driver): BiosFile[] {
+	return [...REQUIRED_BIOS, ...extraBios(driver)];
+}
+
+function allBiosCandidates(): Candidate[] {
+	return game?.kind === 'neogeo' ? [...biosCandidates, ...game.candidates] : biosCandidates;
+}
+
+/* ---------------------------------------------------------------- page */
+
+function render() {
+	show('game-panel', game !== null);
+	show('options-panel', game !== null);
+	show('build-panel', game !== null);
+	show('bios-panel', game?.kind === 'neogeo');
+	show('gb-system-option', game?.kind === 'gb');
+	if (!game) return;
+
+	const details = $('game-details');
+	details.replaceChildren();
+	if (game.kind === 'gb') {
+		const h = game.header;
+		$('game-system').textContent =
+			h.cgb === 'only' ? 'Game Boy Color game' : h.cgb === 'enhanced' ? 'Game Boy game with Game Boy Color colours' : 'Game Boy game';
+		$('game-title').textContent = h.title || game.name;
+		details.append(el('div', 'muted', `${game.from} · ${mb(game.rom.length)}`));
+		if (!h.checksumOK) details.append(el('div', 'warn', 'The header checksum is wrong: the boot logo may hang on this ROM.'));
+		$('cgb-note').textContent =
+			h.cgb === 'none'
+				? 'Colour picked by the boot ROM, as when the game is put in a real Game Boy Color'
+				: 'Full colour, as the game was made for';
+		$('file-name-note').textContent = `Saved as gb/${game.name}; gb/config.txt names it.`;
+	} else {
+		const d = game.driver;
+		$('game-system').textContent = 'Neo Geo game';
+		$('game-title').textContent = d.longName;
+		const parent = d.parent && d.parent !== 'neogeo' ? `, a version of ${d.parent}` : '';
+		const romCount = new Set(d.roms.filter((r) => !isBiosRegion(r.region)).map((r) => r.crc)).size;
+		details.append(el('div', 'muted', `${d.name}${parent} · ${d.year} · all ${romCount} game files present · ${mb(game.zip.files.reduce((n, e) => n + e.size, 0))} unpacked`));
+		details.append(el('div', 'muted', 'Repacked uncompressed on the card, which loads much faster.'));
+		$('file-name-note').textContent = 'In neogeo/; neogeo/config.txt names it.';
+		renderBios(d);
+	}
+	updateBuild();
+}
+
+function renderBios(driver: Driver) {
+	const list = $('bios-files');
+	list.replaceChildren();
+	const found = findBios(wantedBios(driver), allBiosCandidates());
+	for (const f of wantedBios(driver)) {
+		const c = found.get(f);
+		const required = REQUIRED_BIOS.includes(f);
+		const li = el('li');
+		li.append(el('span', c ? 'ok' : required ? 'bad' : 'warn', c ? '✓ ' : required ? '✗ ' : '! '));
+		li.append(el('code', '', f.name));
+		li.append(document.createTextNode(` ${f.what} · `));
+		li.append(el('span', 'muted', c ? `found in ${c.from}` : required ? 'missing' : 'missing; the game may not run right without it'));
+		list.append(li);
+	}
+	if (biosMessage) list.append(el('li', 'warn', biosMessage));
+	const complete = REQUIRED_BIOS.every((f) => found.has(f));
+	$('bios-drop').querySelector('strong')!.textContent = complete ? 'BIOS complete' : 'Drop the BIOS here';
+	$('bios-drop').querySelector('span')!.textContent = complete
+		? 'Drop another BIOS to use it instead'
+		: 'neogeo.zip, or the BIOS files themselves';
+}
+
+function ready(): boolean {
+	if (!game || busy) return false;
+	if (game.kind === 'neogeo') {
+		const found = findBios(REQUIRED_BIOS, allBiosCandidates());
+		if (found.size < REQUIRED_BIOS.length) return false;
+	}
+	return $<HTMLInputElement>('file-name').value.trim() !== '';
+}
+
+function updateBuild() {
+	$<HTMLButtonElement>('build').disabled = !ready();
+}
+
+/* ---------------------------------------------------------------- build */
+
+async function decodeAsset(el: Element): Promise<Uint8Array> {
+	const b64 = el.textContent ?? '';
+	const bin = atob(b64);
+	const gz = new Uint8Array(bin.length);
+	for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);
+	const stream = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
+	return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** The embedded files: <script id="asset-<group>:<name>"> */
+async function loadAssets(): Promise<Assets> {
+	const groups: Record<string, FileSet> = { boot: {}, config: {}, data: {}, gb: {}, neogeo: {} };
+	for (const el of document.querySelectorAll('script[id^="asset-"]')) {
+		const [group, name] = el.id.slice(6).split(':');
+		groups[group][name] = await decodeAsset(el);
+	}
+	return {
+		boot: groups.boot,
+		configTxt: groups.config['config.txt'],
+		kernels: { gb: groups.gb, neogeo: groups.neogeo },
+		gngeoData: groups.data['gngeo_data.zip'],
+	};
+}
+
+async function buildZip() {
+	if (!ready() || !game) return;
+	busy = true;
+	updateBuild();
+	show('after', false);
+	const border = $<HTMLInputElement>('border').checked;
+	const typed = $<HTMLInputElement>('file-name').value;
+	try {
+		status('Preparing…');
+		const assets = await loadAssets();
+		let parts: Uint8Array[];
+		let label: string;
+		if (game.kind === 'gb') {
+			let name = safeFileName(typed, game.name);
+			if (name.toLowerCase() === 'config.txt') name = game.name;
+			const system = document.querySelector<HTMLInputElement>('input[name=gb-system]:checked')?.value as GBSystem;
+			parts = packGB(assets, { rom: game.rom, romName: name, system, border });
+			label = name;
+		} else {
+			const name = neoGeoFileName(typed, game.driver);
+			const found = findBios(wantedBios(game.driver), allBiosCandidates());
+			status('Checking the BIOS…');
+			const bios = await readBios(found, browserInflate);
+			parts = await packNeoGeo(
+				assets,
+				{ game: game.zip, gameName: name, bios, border, progress: (f) => status(`Repacking the game… ${Math.floor(f * 100)}%`) },
+				browserInflate,
+			);
+			label = name;
+		}
+		const blob = new Blob(parts as BlobPart[], { type: 'application/zip' });
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(blob);
+		a.download = `sdcard-${label.replace(/\.[^.]*$/, '')}.zip`;
+		document.body.append(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+		status(`Saved ${a.download} (${mb(blob.size)}).`, 'ok');
+		show('after', true);
+	} catch (e) {
+		status(e instanceof Error ? e.message : String(e), 'bad');
+	} finally {
+		busy = false;
+		updateBuild();
+	}
+}
+
+/* ---------------------------------------------------------------- wiring */
+
+function dropZone(zoneId: string, inputId: string, handle: (files: File[]) => void) {
+	const zone = $(zoneId);
+	const input = $<HTMLInputElement>(inputId);
+	input.addEventListener('change', () => {
+		if (input.files && input.files.length > 0) handle([...input.files]);
+		input.value = '';
+	});
+	zone.addEventListener('dragover', (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		zone.classList.add('over');
+	});
+	zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+	zone.addEventListener('drop', (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		zone.classList.remove('over');
+		const files = [...(e.dataTransfer?.files ?? [])];
+		if (files.length > 0) handle(files);
+	});
+}
+
+// A drop that misses the boxes must not open the file in the tab
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
+dropZone('game-drop', 'game-input', (files) => void dropGame(files[0]));
+dropZone('bios-drop', 'bios-input', (files) => void dropBios(files));
+$('build').addEventListener('click', () => void buildZip());
+$('file-name').addEventListener('input', updateBuild);
+render();

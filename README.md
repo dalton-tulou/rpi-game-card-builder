@@ -205,9 +205,10 @@ src/                    Circle kernel
   keymapmenu.*          button setup screen
 bootroms/               SameBoy's boot ROMs, built (make bootroms rebuilds them)
 testrom/                SRAM and input test ROM (RGBDS), source and built ROM
-patches/                Pi-specific changes, applied to copies at build time: Circle's
-                        FatFs (fatfs-contiguous.patch: one SD command for clusters that
-                        follow each other on the card)
+patches/                Pi-specific changes, applied to copies at build time: the GnGeo
+                        core, and Circle's FatFs (fatfs-contiguous.patch: one SD command
+                        for clusters that follow each other on the card, about 3x faster
+                        Neo Geo loading)
 stdlib/                 circle-stdlib built per Pi model by make setup (not tracked)
 tools/                  profile-report.ts, configure-stdlib.ts
 sdcard/                 config.txt and cmdline.txt for the boot partition, gb/config.txt

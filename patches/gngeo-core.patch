@@ -1,0 +1,132 @@
+--- a/src/roms.c
++++ b/src/roms.c
+@@ -1075,15 +1075,11 @@
+ 	return 0;
+ }
+ 
++/* Raspberry Pi Game Card Builder: the SD card file layout, see neo_glue.c */
++PKZIP *neo_pi_open_rom_zip(const char *rom_path, const char *name);
++
+ static PKZIP *open_rom_zip(char *rom_path, char *name) {
+-	char *buf;
+-	int size = strlen(rom_path) + strlen(name) + 6;
+-	PKZIP *gz;
+-	buf = malloc(size);
+-	snprintf(buf, size, "%s/%s.zip", rom_path, name);
+-	gz = gn_open_zip(buf);
+-	free(buf);
+-	return gz;
++	return neo_pi_open_rom_zip(rom_path, name);
+ }
+ 
+ static int convert_roms_tile(Uint8 *g, int tileno) {
+@@ -2014,6 +2010,9 @@
+ }
+ 
+ int load_game_config(char *rom_name) {
++	/* Raspberry Pi Game Card Builder: the configuration is hard-coded (neo_glue.c) */
++	return GN_TRUE;
++#if 0
+ 	char *gpath;
+ 	char *drconf;
+ #ifdef EMBEDDED_FS
+@@ -2042,6 +2041,8 @@
+ 	}
+ 	return GN_TRUE;
+ }
++#endif
++}
+ 
+ int init_game(char *rom_name) {
+ //printf("AAA Blitter %s effect %s\n",CF_STR(cf_get_item_by_name("blitter")),CF_STR(cf_get_item_by_name("effect")));
+--- a/src/stb_zlib.c
++++ b/src/stb_zlib.c
+@@ -130,18 +130,45 @@
+ //    memory buffer
+ 
+ 
++/* Raspberry Pi Game Card Builder: compressed data from a file is read through a buffer that
++   sits after the 32 KB window in cbuf (allocated together, freed together),
++   not one fread per byte. Read-ahead stops at the end of the stream, so the
++   file position ends where the unbuffered code left it. */
++#define ZREAD_BUF_SIZE	(16*1024)
++typedef struct
++{
++	int pos, len;
++	uint8 data[ZREAD_BUF_SIZE];
++} zreadbuf;
++#define ZREADBUF(z)	((zreadbuf *) ((z)->cbuf + 32*1024))
++
++static uint8 zfile_get8(zbuf *z)
++{
++	zreadbuf *rb = ZREADBUF(z);
++	if (rb->pos >= rb->len) {
++		int want = z->totsize - z->totread;	/* not yet fetched */
++		if (want > ZREAD_BUF_SIZE) want = ZREAD_BUF_SIZE;
++		rb->pos = 0;
++		rb->len = want > 0 ? fread(rb->data, 1, want, z->zf) : 0;
++		if (rb->len <= 0) {
++			rb->len = 0;
++			return 0;
++		}
++	}
++	return rb->data[rb->pos++];
++}
++
+ __forceinline static int zget8(zbuf *z)
+ {
+-	uint8 a;
+ 	if (z->totread >= z->totsize) return 0;
+ 	if (z->zbuffer) {
+ 		z->totread++;
+ 		return *z->zbuffer++;
+ 	}
+ 
+-	fread(&a,1,1,z->zf);
++	uint8 v = zfile_get8(z);	/* before counting it: see the read-ahead limit */
+ 	z->totread++;
+-	return a;
++	return v;
+ }
+ 
+ static void fill_bits(zbuf *z)
+@@ -376,14 +403,13 @@
+ {
+ 	int len=(a->left>maxlen?maxlen:a->left);
+ 	int i=len;
+-	uint8 data;
+ 	//printf("BBBBBBBBBBBBb\n");
+ 	while(i) {
+ 		if (a->zbuffer) { /* Stream from memory */
+ 			push_cbuf(a,*a->zbuffer);
+ 			*a->zout++ = *a->zbuffer++;
+ 		} else {  /* Stream from file */
+-			fread(&data,1,1,a->zf);
++			uint8 data = zfile_get8(a);
+ 			push_cbuf(a,data);
+ 			*a->zout++ = data;
+ 		}
+@@ -449,8 +475,9 @@
+ 	zbuf *a=malloc(sizeof(zbuf));
+ 
+ 	/* Circular buf init */
+-	a->cbuf=malloc(32*1024);
++	a->cbuf=malloc(32*1024 + sizeof(zreadbuf));
+ 	a->cb_pos=0;
++	ZREADBUF(a)->pos = ZREADBUF(a)->len = 0;
+ 
+ 	/* Block def */
+ 	a->final=0;
+--- a/src/unzip.c
++++ b/src/unzip.c
+@@ -392,6 +392,10 @@
+ 		free(zf);
+ 		return NULL;
+ 	}
++	/* Raspberry Pi Game Card Builder: newlib reads a buffered file one buffer (1 KB) at a
++	   time, so each ROM chunk became hundreds of small reads from the SD
++	   card. A 64 KB buffer makes them multi-block reads. */
++	setvbuf(zf->file, NULL, _IOFBF, 64*1024);
+ #if defined(HAVE_LIBZ) && defined (HAVE_MMAP)
+ 	fseek(zf->file,0,SEEK_END);
+ 	size=ftell(zf->file);

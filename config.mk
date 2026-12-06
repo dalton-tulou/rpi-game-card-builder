@@ -78,3 +78,7 @@ endif
 endif
 export NODE
 NODE_DEP := $(filter $(NODE_DIR)/bin/node,$(NODE))
+
+# Directory prefix for rgbasm/rgblink/rgbfix/rgbgfx, with trailing slash,
+# or empty to use $PATH. Needs RGBDS >= 0.6.
+RGBDS ?=

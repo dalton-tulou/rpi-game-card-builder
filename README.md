@@ -32,9 +32,12 @@ SHA-256):
   in place of circle-stdlib's configure script. It uses the `node` on PATH
   if it is new enough, else Homebrew's. Set `NODE` to use another.
 
-`make tools` fetches whatever is missing without building anything.
+`make tools` fetches whatever is missing without building anything. The
+boot ROMs are committed built; only rebuilding them needs RGBDS 0.6 or newer
+(`brew install rgbds`, or the distribution's `rgbds` package): `make bootroms`
+downloads SameBoy's source and builds them.
 
-Tested on macOS with GCC 15.3.rel2 and Node.js 24.1. Linux is
+Tested on macOS with GCC 15.3.rel2, Node.js 24.1 and RGBDS 1.0.4. Linux is
 untested on a real machine; the macOS test builds on a case-sensitive
 volume, with the downloaded tools and only the system's own commands.
 
@@ -53,6 +56,7 @@ make setup          # once: newlib + Circle for each Pi model, in stdlib/ (slow)
 
 ```
 Makefile, config.mk     build entry point and options
+bootroms/               SameBoy's boot ROMs, built (make bootroms rebuilds them)
 patches/                Circle's FatFs, patched to read neighbouring clusters with one
                         SD command (fatfs-contiguous.patch), applied at build time
 stdlib/                 circle-stdlib built per Pi model by make setup (not tracked)

@@ -21,7 +21,15 @@ STDLIB_SRC  := $(TOP)/external/circle-stdlib
 STDLIB_ROOT := $(TOP)/stdlib
 BUILD       := $(TOP)/build
 
-.PHONY: all setup stdlib clean distclean
+# SameBoy's open-source boot ROMs are committed, built: only make bootroms
+# needs RGBDS
+BOOTROM_DIR := $(TOP)/bootroms
+DMG_BOOT    := $(BOOTROM_DIR)/dmg_boot.bin
+CGB_BOOT    := $(BOOTROM_DIR)/cgb_boot.bin
+SGB_BOOT    := $(BOOTROM_DIR)/sgb_boot.bin
+AGB_BOOT    := $(BOOTROM_DIR)/agb_boot.bin
+
+.PHONY: all setup stdlib bootroms clean distclean
 
 all: setup
 
@@ -108,6 +116,22 @@ $(STDLIB_ROOT)/pi%/.fatfs-patched: $(FATFS_PATCH) $(STDLIB_ROOT)/pi%/.built
 	rm -f $(STDLIB_ROOT)/pi$*/libs/circle/addon/fatfs/ff.o
 	$(MAKE) -C $(STDLIB_ROOT)/pi$*/libs/circle/addon/fatfs
 	touch $@
+
+# ---------------------------------------------------------------------------
+# Rebuilding the committed boot ROMs (needs RGBDS >= 0.6). Not part of the build:
+# run this after changing SAMEBOY_VERSION.
+# ---------------------------------------------------------------------------
+
+SAMEBOY_VERSION := 1.0.5
+SAMEBOY_DIR := $(BUILD)/SameBoy-$(SAMEBOY_VERSION)
+
+# SameBoy's boot ROMs, from its source at that release
+bootroms:
+	rm -rf $(SAMEBOY_DIR)
+	@mkdir -p $(BUILD)
+	curl -fsSL https://github.com/LIJI32/SameBoy/archive/refs/tags/v$(SAMEBOY_VERSION).tar.gz | tar -xz -C $(BUILD)
+	$(MAKE) -C $(SAMEBOY_DIR) RGBDS=$(RGBDS) $(addprefix build/bin/BootROMs/,$(notdir $(DMG_BOOT) $(CGB_BOOT) $(SGB_BOOT) $(AGB_BOOT)))
+	cp $(addprefix $(SAMEBOY_DIR)/build/bin/BootROMs/,$(notdir $(DMG_BOOT) $(CGB_BOOT) $(SGB_BOOT) $(AGB_BOOT))) $(BOOTROM_DIR)/
 
 clean:
 	rm -rf $(BUILD)

@@ -8,6 +8,9 @@
 #include <circle/sound/soundbasedevice.h>
 #include <circle/types.h>
 
+#ifndef CONFIG_NEOGEO
+#define CONFIG_NEOGEO		0
+#endif
 
 // CONFIG_AUDIO (AUDIO= in the Makefile)
 #define AUDIO_AUTO		0	// headphone jack, plus HDMI with an HDMI display
@@ -23,8 +26,13 @@
 // reproduce more, and fewer output samples are cheaper to make.
 // Neo Geo: the YM2610 is rendered at the output rate, so it is kept low:
 // 32 kHz (the lowest rate every HDMI sink takes), 22.05 kHz on the jack alone.
+#if CONFIG_NEOGEO
+#define AUDIO_RATE_HDMI		32000
+#define AUDIO_RATE_PWM		22050
+#else
 #define AUDIO_RATE_HDMI		48000
 #define AUDIO_RATE_PWM		32000
+#endif
 #define AUDIO_RATE_MAX		48000
 #define AUDIO_QUEUE_MSECS	100
 

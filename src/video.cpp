@@ -24,8 +24,10 @@ CVideo::CVideo (void)
 	m_nLastVSync (0),
 	m_nPeriod (CLOCKHZ / 60)
 {
+#if !CONFIG_NEOGEO
 	memset (m_Pixels, 0, sizeof m_Pixels);
 	SetSource (m_Pixels, SCREEN_WIDTH);
+#endif
 }
 
 CVideo::~CVideo (void)

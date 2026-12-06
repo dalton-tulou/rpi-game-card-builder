@@ -1,17 +1,18 @@
 #
-# Raspberry Pi Game Card Builder: Game Boy (gambatte-speedrun) on
+# Raspberry Pi Game Card Builder: Game Boy (gambatte-speedrun) or Neo Geo (GnGeo) on
 # a bare-metal Raspberry Pi 1, Zero, 2, 3 or 4 (Circle + circle-stdlib)
 #
 # Usage:
 #   make setup                         # once: newlib + Circle for each Pi model (slow)
 #   make sdcard                        # Game Boy: kernels + firmware + gb/config.txt in build/sdcard
+#   make SYSTEM=neogeo sdcard          # Neo Geo (GnGeo)
 #   make kernel MODELS=1               # one model only, for quick work
 #
 # The game is read from the SD card: SD:/gb/config.txt names the ROM and the
-# system (see README).
+# system, SD:/neogeo/config.txt the Neo Geo game zip (see README).
 #
 # Build-time options (see config.mk for defaults):
-#   SYSTEM       gb
+#   SYSTEM       gb | neogeo       (neogeo: personal use only, see README)
 #   AUDIO        auto | hdmi | pwm | none  (auto: headphone jack, plus HDMI
 #                with an HDMI display; HDMI vs composite video is detected)
 #   PROFILE      0 | 1             (1 = write a CPU profile to SD:/profile.txt)
@@ -32,6 +33,7 @@ STDLIB_ROOT := $(TOP)/stdlib
 # submodule's boot directory once.
 BOOT_DIR    := $(STDLIB_SRC)/libs/circle/boot
 GAMBATTE_DIR := $(TOP)/external/gambatte-speedrun/gambatte_core
+GNGEO_DIR   := $(TOP)/external/gngeo
 BUILD       := $(TOP)/build
 
 # SameBoy's open-source boot ROMs and the test ROM are committed, built:
@@ -171,7 +173,7 @@ testrom:
 # ---------------------------------------------------------------------------
 
 check-options:
-	@case "$(SYSTEM)" in gb) ;; *) echo "SYSTEM must be gb (got '$(SYSTEM)')"; exit 1;; esac
+	@case "$(SYSTEM)" in gb|neogeo) ;; *) echo "SYSTEM must be gb or neogeo (got '$(SYSTEM)')"; exit 1;; esac
 	@case "$(AUDIO)" in auto|hdmi|pwm|none) ;; *) echo "AUDIO must be auto, hdmi, pwm or none (got '$(AUDIO)')"; exit 1;; esac
 	@case "$(PROFILE)" in 0|1) ;; *) echo "PROFILE must be 0 or 1 (got '$(PROFILE)')"; exit 1;; esac
 	@for m in $(MODELS); do case "$$m" in 1|2|3|4) ;; *) echo "MODELS must be from 1 2 3 4 (got '$$m')"; exit 1;; esac; done
@@ -187,6 +189,7 @@ OBJ_DIR = $(BUILD)/obj/$(VARIANT)-pi$(MODEL)
 
 KERNEL_ARGS_gb     = GAMBATTE_DIR="$(GAMBATTE_DIR)" \
 		     DMG_BOOT="$(DMG_BOOT)" CGB_BOOT="$(CGB_BOOT)" SGB_BOOT="$(SGB_BOOT)" AGB_BOOT="$(AGB_BOOT)"
+KERNEL_ARGS_neogeo = GNGEO_DIR="$(GNGEO_DIR)" GNGEO_PATCH="$(TOP)/patches/gngeo-core.patch"
 
 kernel: check-options
 	@for m in $(MODELS); do $(MAKE) --no-print-directory kernel-model MODEL=$$m || exit 1; done
@@ -194,7 +197,8 @@ kernel: check-options
 kernel-model: $(STDLIB_ROOT)/pi$(MODEL)/.fatfs-patched | $(TOOLCHAIN_DEP)
 	@mkdir -p $(OBJ_DIR) $(KERNEL_DIR)
 	@rsync -a --delete --exclude '*.o' --exclude '*.d' --exclude '/kernel*.img' --exclude '/kernel*.elf' --exclude '/kernel*.lst' \
-		--exclude '/kernel*.map' --exclude '/gambatte/' $(TOP)/src/ $(OBJ_DIR)/
+		--exclude '/kernel*.map' --exclude '/gambatte/' \
+		--exclude '/gngeo/' $(TOP)/src/ $(OBJ_DIR)/
 	@echo "  Pi model $(MODEL): $(KERNEL_NAME_$(MODEL)).img ($(VARIANT))"
 	$(MAKE) -C $(OBJ_DIR) SYSTEM=$(SYSTEM) STDLIB_DIR="$(STDLIB_ROOT)/pi$(MODEL)" \
 		$(KERNEL_ARGS_$(SYSTEM)) AUDIO="$(AUDIO)" PROFILE="$(PROFILE)"
@@ -238,9 +242,18 @@ sdcard: kernel firmware
 	cp $(addprefix $(BOOT_DIR)/,$(BOOT_FILES)) $(BUILD)/sdcard/
 	cp $(KERNEL_DIR)/*.img $(BUILD)/sdcard/
 	cp sdcard/config.txt sdcard/cmdline.txt $(BUILD)/sdcard/
+ifeq ($(SYSTEM),neogeo)
+	@mkdir -p $(BUILD)/sdcard/neogeo
+	@# GnGeo's driver list, repacked uncompressed (stored), which loads faster
+	rm -rf $(BUILD)/gngeo_data $(BUILD)/sdcard/neogeo/gngeo_data.zip
+	unzip -q $(GNGEO_DIR)/gngeo/gngeo.dat/gngeo_data.zip -d $(BUILD)/gngeo_data
+	cd $(BUILD)/gngeo_data && zip -q -0 -r -D -X $(BUILD)/sdcard/neogeo/gngeo_data.zip .
+	@echo "Add the game zip to neogeo/ (named in neogeo/config.txt, else game.zip) and the BIOS as neogeo/neogeo.zip."
+else
 	@mkdir -p $(BUILD)/sdcard/gb
 	cp sdcard/gb/config.txt $(TESTROM) $(BUILD)/sdcard/gb/
 	@echo "Put the game in gb/ and its file name in gb/config.txt (it starts the SRAM test ROM)."
+endif
 	@echo "Copy the contents of build/sdcard to a FAT32-formatted SD card."
 
 clean:

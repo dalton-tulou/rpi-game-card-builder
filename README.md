@@ -2,11 +2,11 @@
 
 Turns an SD card into a game cartridge for a Raspberry Pi (1, Zero, 2, 3 or 4): put one game on the card, power on, and it plays.
 
-The kernel is a Game Boy / Game Boy Color emulator running bare-metal on the Pi using [Circle](https://github.com/rsta2/circle) through [circle-stdlib](https://github.com/smuehlst/circle-stdlib) (newlib and the
+There are two kernels: a Game Boy / Game Boy Color emulator and a [Neo Geo](#neo-geo) one, both running bare-metal on the Pi using [Circle](https://github.com/rsta2/circle) through [circle-stdlib](https://github.com/smuehlst/circle-stdlib) (newlib and the
 C++ standard library). The Game Boy core is libgambatte from
 [gambatte-speedrun](https://github.com/pokemon-speedrunning/gambatte-speedrun);
 the boot ROMs are [SameBoy](https://github.com/LIJI32/SameBoy)'s open-source
-ones, committed built in `bootroms/`.
+ones, committed built in `bootroms/`. `SYSTEM=neogeo` builds a [Neo Geo](#neo-geo) kernel instead.
 
 The game is read from the SD card, as `gb/config.txt` says, so it can be
 swapped without rebuilding. There is no file browser and no save states.
@@ -15,7 +15,7 @@ Battery-backed cartridge RAM (SRAM) is saved to the SD card.
 The kernel logs the frame rate to the serial port, and to `log.txt` on the
 SD card for the first 30 seconds, every 5 seconds.
 
-The kernel is for personal use only: see [Licence](#licence).
+Both kernels are for personal use only: see [Licence](#licence).
 
 ## Game Boy settings
 
@@ -96,6 +96,7 @@ Copy `build/sdcard/*` to a FAT32-formatted SD card, then put the game in
 
 | Variable      | Values                         | Default            |
 |---------------|--------------------------------|--------------------|
+| `SYSTEM`      | `gb`, `neogeo`                 | `gb`               |
 | `AUDIO`       | `auto`, `hdmi`, `pwm`, `none`  | `auto` (headphone jack, plus HDMI with an HDMI display) |
 | `PROFILE`     | `0`, `1`                       | `0`                |
 | `MODELS`      | `1`, `2`, `3`, `4` (Circle's RASPPI) | `1 2 4`          |
@@ -137,7 +138,8 @@ per-frame times for each part of the main loop every 5 s.
   Zero 2 W, Pi 4 and Pi 400. The card holds one kernel per chip family
   (`kernel.img`, `kernel7.img`, `kernel7l.img`) and the firmware for all of
   them, and the Pi starts the one it needs, so the same card works in any of
-  them. The Pi 5 is not supported: Circle runs it only in 64-bit mode.
+  them. The Pi 5 is not supported: Circle runs it only in 64-bit mode, and
+  the Neo Geo CPU cores are 32-bit ARM assembly.
 - **Display:** HDMI, or the composite (analog) out when no HDMI display is
   connected at power-on; the same kernel does both. The kernel finds out
   which one the firmware chose and sizes the framebuffer to the display's
@@ -162,13 +164,49 @@ per-frame times for each part of the main loop every 5 s.
     Pressing one that is already used leaves the function unassigned, for
     pads with fewer buttons. The result is saved as
     `keymap-<system>-<vendor>-<product>.txt` in the root of the SD card,
-    one file per pad model, for example `keymap-gb-0e8f-3013.txt`.
+    one file per pad model, for example `keymap-neogeo-0e8f-3013.txt`.
     Delete the file to run the setup again, or edit it: each line is
     `<function> = button N`, `axis N +` or `-`, `hat 1 up` (`down`,
     `left`, `right`) or `none`.
   - Keyboard: arrows; Z = B; X = A; Enter = Start; Right Shift or
     Backspace = Select.
 - **Log:** serial, 115200 8N1 on GPIO 14 (TX) and 15 (RX).
+
+## Neo Geo
+
+`make SYSTEM=neogeo sdcard` builds a Neo Geo MVS kernel instead, with
+[GnGeo-Pi](https://github.com/ymartel06/GnGeo-Pi) 0.8.5 and its ARM assembly
+CPU cores: Cyclone (68000) and DrZ80 (Z80). It is for personal use only (see
+[Licence](#licence)).
+
+The game is not built in. It is read from the SD card, so it can be
+swapped without rebuilding:
+
+```
+neogeo/config.txt       "game = <file>": the game's zip in neogeo/ (or a full
+                        SD: path); without this file, game.zip
+neogeo/<game>.zip       the game: a complete, non-merged MAME-style set
+neogeo/neogeo.zip       the BIOS (000-lo.lo, sfix.sfix or sfix.sfx, sp-s2.sp1)
+neogeo/gngeo_data.zip   GnGeo's driver list (make sdcard copies it)
+neogeo/save/            NVRAM (<game>.nv) and the memory card, created on demand
+```
+
+- The driver is detected from the CRCs of the files in the game's zip, matched
+  against the 237 games GnGeo 0.8.5 knows. A clone (for example `mslugx`)
+  is found the same way, as long as its set is non-merged. A separate parent
+  zip next to it (`neogeo/mslug.zip`) is also used if present.
+- The whole set is loaded into RAM, so games over about 400 MB do not fit.
+- The machine is an MVS (arcade) with the European BIOS; the 304x224 picture
+  sits in a 398x224 (16:9) framebuffer on HDMI; on composite it gets the
+  CRT border (see [Hardware](#hardware)).
+- The YM2610 sound runs at 32 kHz when HDMI is in use, else at 22.05 kHz.
+- Controls: the gamepad's are chosen in the button setup (A, B, C, D,
+  start, coin). Keyboard: Z, X, A, S = A, B, C, D; Enter = Start;
+  Backspace or Right Shift = Coin. Player 2 is not connected.
+- NVRAM and the memory card are written to `neogeo/save/` about a second
+  after they stop changing.
+- If the game cannot be loaded, the ACT LED blinks 6 times in a row and the
+  reason is in `log.txt` on the SD card.
 
 ## Saves
 
@@ -203,6 +241,8 @@ src/                    Circle kernel
   video.*  audio.*      framebuffer and sound output
   input.*  sram.*       USB input and save persistence
   keymapmenu.*          button setup screen
+  neogeo/               GnGeo frontend (SYSTEM=neogeo): CNeoGeo, frame loop,
+                        SDL and zlib stand-ins
 bootroms/               SameBoy's boot ROMs, built (make bootroms rebuilds them)
 testrom/                SRAM and input test ROM (RGBDS), source and built ROM
 patches/                Pi-specific changes, applied to copies at build time: the GnGeo
@@ -216,6 +256,7 @@ tools/                  profile-report.ts, configure-stdlib.ts
 sdcard/                 config.txt and cmdline.txt for the boot partition, gb/config.txt
 external/gambatte-speedrun  submodule (libgambatte in its gambatte_core submodule)
 external/circle-stdlib  submodule, v21 (pins Circle)
+external/gngeo          submodule, GnGeo-Pi (GnGeo 0.8.5 with Cyclone and DrZ80)
 ```
 
 ## Licence
@@ -227,3 +268,11 @@ under those projects' licences. The kernels built from it are another matter.
 Circle and circle-stdlib are GPLv3. libgambatte is GPL version 2 only, which
 cannot be combined with GPLv3, so the Game Boy kernel image is for personal
 use only and must not be distributed. SameBoy's boot ROMs are MIT (`bootroms/LICENSE`).
+
+`SYSTEM=neogeo` kernels are for personal use only and must not be
+distributed. GnGeo is GPLv2 or later, but it includes MAME's YM2610 sound
+code (MAME licence, non-commercial) and uses Cyclone (GPLv2 only, or the MAME
+licence) and DrZ80 (non-commercial). The non-commercial terms conflict with
+the GPLv3 of Circle, so no combined Neo Geo kernel may be passed on. The
+source in this repository (the frontend and the patch) carries no such
+restriction; the conflict arises only when the parts are linked together.

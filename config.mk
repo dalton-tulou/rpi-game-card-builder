@@ -1,5 +1,5 @@
 # Default build configuration. Override on the command line, e.g.
-#   make AUDIO=pwm
+#   make SYSTEM=neogeo AUDIO=pwm
 # or create config.local.mk (not tracked) with your own defaults. The game
 # and its settings are not build options: they are read from the SD card.
 
@@ -7,6 +7,8 @@
 
 # gb:     Game Boy / Game Boy Color (gambatte-speedrun), ROM and settings
 #         read from SD:/gb/config.txt.
+# neogeo: Neo Geo MVS (GnGeo with the Cyclone and DrZ80 CPU cores), game
+#         loaded from the zip SD:/neogeo/config.txt names. Personal use only: see README.
 SYSTEM ?= gb
 
 PROFILE ?= 0

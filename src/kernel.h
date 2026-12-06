@@ -22,8 +22,12 @@
 #include "audio.h"
 #include "input.h"
 #include "keymapmenu.h"
+#if CONFIG_NEOGEO
+#include "neogeo/neogeo.h"
+#else
 #include "emulator.h"
 #include "sram.h"
+#endif
 #if CONFIG_PROFILE
 #include "profiler.h"
 #endif
@@ -85,8 +89,12 @@ private:
 	CAudio			m_Audio;
 	CInput			m_Input;
 	CKeyMapMenu		m_KeyMapMenu;	// button setup for a new gamepad
+#if CONFIG_NEOGEO
+	CNeoGeo			m_Emulator;	// saves NVRAM and memory card itself
+#else
 	CEmulator		m_Emulator;
 	CSRAM			m_SRAM;
+#endif
 #if CONFIG_PROFILE
 	CProfiler		m_Profiler;
 #endif

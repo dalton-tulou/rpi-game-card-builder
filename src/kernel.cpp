@@ -65,7 +65,11 @@ boolean CKernel::Initialize (void)
 		return FALSE;
 	}
 
+#if CONFIG_NEOGEO
+	m_Logger.Write (FromKernel, LogNotice, "Raspberry Pi Game Card Builder (Neo Geo, GnGeo), built " __DATE__ " " __TIME__);
+#else
 	m_Logger.Write (FromKernel, LogNotice, "Raspberry Pi Game Card Builder (Game Boy, gambatte-speedrun), built " __DATE__ " " __TIME__);
+#endif
 
 	m_nStage = StageVideo;
 	// cmdline.txt: overscan=<percent> (composite only, default 6)
@@ -101,10 +105,12 @@ boolean CKernel::Initialize (void)
 		return FALSE;
 	}
 
+#if !CONFIG_NEOGEO
 	if (m_bFileSystemMounted)
 	{
 		m_SRAM.Initialize (&m_Emulator);
 	}
+#endif
 
 	m_nStage = StageRunning;
 	return TRUE;
@@ -233,7 +239,12 @@ void CKernel::Run (void)
 		unsigned t3 = m_Timer.GetClockTicks ();
 		unsigned nMissed = m_Video.Present ();	// waits for vertical sync
 		unsigned t4 = m_Timer.GetClockTicks ();
+#if CONFIG_NEOGEO
+		m_Emulator.CatchUp (nMissed);	// in the next RunFrame()
+		m_Emulator.Tick ();
+#else
 		m_SRAM.Tick ();
+#endif
 		unsigned t5 = m_Timer.GetClockTicks ();
 
 		// Gamepad diagnostics: write log.txt at most once a second while

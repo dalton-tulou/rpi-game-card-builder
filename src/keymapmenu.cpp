@@ -11,9 +11,13 @@
 
 static const char FromMenu[] = "keymap";
 
+#if CONFIG_NEOGEO	// RGB565, as GnGeo draws
+static const TScreenPixel White = 0xFFFF, Grey = 0x8410, Yellow = 0xFFE0;
+#else			// as CEmulator::RGBEncodeCallback
 #define RGB(r, g, b)	((TScreenPixel) ((b) | (g) << 8 | (r) << 16 | 0xFF000000u))
 static const TScreenPixel White = RGB (0xFF, 0xFF, 0xFF), Grey = RGB (0x80, 0x80, 0x80),
 			  Yellow = RGB (0xFF, 0xE0, 0x00);
+#endif
 
 #define CHAR_SIZE	8			// Font8x8
 #define TEXT_COLS	(SCREEN_WIDTH / CHAR_SIZE)

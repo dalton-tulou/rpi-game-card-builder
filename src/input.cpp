@@ -22,6 +22,15 @@
 
 static const char FromInput[] = "input";
 
+#if CONFIG_NEOGEO
+const TInputFunction InputFunctions[] =
+{
+	{"up", InputUp}, {"down", InputDown}, {"left", InputLeft}, {"right", InputRight},
+	{"A", InputSouth}, {"B", InputEast}, {"C", InputWest}, {"D", InputNorth},
+	{"start", InputStart}, {"coin", InputSelect},
+};
+#define SYSTEM_NAME	"neogeo"
+#else
 // The emulator takes East or North as A, South or West as B
 const TInputFunction InputFunctions[] =
 {
@@ -30,6 +39,7 @@ const TInputFunction InputFunctions[] =
 	{"start", InputStart}, {"select", InputSelect},
 };
 #define SYSTEM_NAME	"gb"
+#endif
 const unsigned NumInputFunctions = sizeof InputFunctions / sizeof InputFunctions[0];
 static_assert (sizeof InputFunctions / sizeof InputFunctions[0] <= INPUT_MAX_FUNCTIONS, "too many");
 

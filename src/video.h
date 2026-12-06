@@ -8,6 +8,9 @@
 #include <circle/types.h>
 #include <stdint.h>
 
+#ifndef CONFIG_NEOGEO
+#define CONFIG_NEOGEO		0
+#endif
 
 // The emulated screen is centred in a framebuffer with the display's aspect
 // ratio, which the GPU scales to the whole screen. The firmware drives HDMI
@@ -18,10 +21,17 @@
 //   composite: 4:3 (sdtv_aspect=1), never narrower than the emulated
 //         screen, plus a black border of nOverscan percent of the picture
 //         size on each side, so a CRT's bezel does not hide the edges
+#if CONFIG_NEOGEO
+#define SCREEN_WIDTH		304
+#define SCREEN_HEIGHT		224
+#define SCREEN_DEPTH		16	// RGB565, as GnGeo draws
+typedef uint16_t TScreenPixel;
+#else
 #define SCREEN_WIDTH		160
 #define SCREEN_HEIGHT		144
 #define SCREEN_DEPTH		32
 typedef uint32_t TScreenPixel;	// gambatte's pixel type (RGB32)
+#endif
 
 class CVideo
 {
@@ -37,8 +47,10 @@ public:
 	// Valid after Initialize().
 	boolean IsHDMI (void) const	{ return m_bHDMI; }
 
+#if !CONFIG_NEOGEO
 	// gambatte renders into this buffer (SCREEN_WIDTH x SCREEN_HEIGHT)
 	uint32_t *GetPixelBuffer (void)	{ return m_Pixels; }
+#endif
 
 	// Where Present() copies the picture from (pitch in pixels)
 	void SetSource (const TScreenPixel *pSource, unsigned nPitch)
@@ -89,7 +101,9 @@ private:
 	unsigned m_nPeriod;
 	static const unsigned MaxMissed = 8;
 
+#if !CONFIG_NEOGEO
 	uint32_t m_Pixels[SCREEN_WIDTH * SCREEN_HEIGHT];
+#endif
 };
 
 #endif

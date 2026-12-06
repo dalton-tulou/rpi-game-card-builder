@@ -9,6 +9,9 @@
 #include <circle/usb/usbkeyboard.h>
 #include <circle/types.h>
 
+#ifndef CONFIG_NEOGEO
+#define CONFIG_NEOGEO		0
+#endif
 
 // Buttons by position, so each system maps them its own way: South is the
 // bottom face button (Circle's GamePadButtonA, Cross on a PlayStation pad),

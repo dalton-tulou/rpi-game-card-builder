@@ -12,6 +12,9 @@
 /src/gb/*.o
 /src/gb/*.d
 .DS_Store
+/src/gngeo/
+/src/neogeo/*.o
+/src/neogeo/*.d
 
 # Games and BIOS files never go in the repository
 *.gb

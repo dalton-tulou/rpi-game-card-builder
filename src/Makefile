@@ -3,6 +3,7 @@
 # runs it in a copy of src/ per Pi model (build/obj/...) and passes SYSTEM,
 # STDLIB_DIR (circle-stdlib built for that model), AUDIO, PROFILE, and
 #   SYSTEM=gb:     GAMBATTE_DIR, DMG_BOOT, CGB_BOOT, SGB_BOOT, AGB_BOOT
+#   SYSTEM=neogeo: GNGEO_DIR, GNGEO_PATCH
 #
 
 include $(STDLIB_DIR)/Config.mk
@@ -10,7 +11,11 @@ include $(STDLIB_DIR)/Config.mk
 SYSTEM ?= gb
 
 OBJS = main.o kernel.o seriallog.o video.o audio.o input.o keymapmenu.o
+ifeq ($(SYSTEM),neogeo)
+OBJS += neogeo/neogeo.o
+else
 OBJS += emulator.o sram.o gb/config.o gb/bootroms.o
+endif
 ifeq ($(PROFILE),1)
 OBJS += profiler.o
 endif
@@ -26,18 +31,39 @@ GAMBATTE_CPP  = bitmap_font cpu gambatte initstate interrupter interruptrequeste
 		video/ly_counter video/lyc_irq video/next_m0_time video/ppu \
 		video/sprite_mapper file/file
 GAMBATTE_OBJS = $(addprefix gambatte/,$(addsuffix .o,$(GAMBATTE_CPP))) gb/crc32.o
+ifneq ($(SYSTEM),neogeo)
 OBJS += $(GAMBATTE_OBJS)
+endif
 
-EXTRACLEAN = gb/*.o gb/*.d $(GAMBATTE_OBJS) $(GAMBATTE_OBJS:.o=.d)
+# GnGeo core (SYSTEM=neogeo): GnGeo-Pi's file set for Cyclone (68000) and
+# DrZ80, without its SDL frontend (menus, screen, events, sound output),
+# which neogeo/neo_glue.c and neogeo/sdl_shim.c replace.
+GNGEO_SRC  = $(GNGEO_DIR)/gngeo/src
+GNGEO_C    = pd4990a video memory resfile timer frame_skip neocrypt conf gnutil \
+	     mame_layer neoboot list state transpack cyclone_interf drz80_interf \
+	     ym2610/2610intf ym2610/ym2610
+GNGEO_PATCHED = roms stb_zlib unzip
+GNGEO_ASM  = cyclone/Cyclone drz80/DrZ80 video_arm
+GNGEO_OBJS = $(addprefix gngeo/,$(addsuffix .o,$(GNGEO_C) $(GNGEO_ASM) $(GNGEO_PATCHED))) \
+	     neogeo/neo_glue.o neogeo/sdl_shim.o
+ifeq ($(SYSTEM),neogeo)
+OBJS += $(GNGEO_OBJS)
+endif
+
+EXTRACLEAN = gb/*.o gb/*.d $(GAMBATTE_OBJS) $(GAMBATTE_OBJS:.o=.d) \
+	     neogeo/*.o neogeo/*.d $(GNGEO_OBJS) $(GNGEO_OBJS:.o=.d) $(GNGEO_PATCHED:%=gngeo/patched/%.c) gngeo/patched/.patched
 
 include $(CIRCLEHOME)/Rules.mk
 
-# libgambatte's objects write their own .d files (-MMD) with the flags they
-# need; Circle's generic %.d rule would get the include paths wrong.
-DEPS := $(filter-out $(GAMBATTE_OBJS:.o=.d),$(DEPS))
+# GnGeo objects write their own .d files (-MMD) with the flags they need;
+# Circle's generic %.d rule would get the include paths wrong.
+# The same goes for libgambatte's.
+DEPS := $(filter-out $(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d),$(DEPS))
 
 INCLUDE := $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE)
+ifneq ($(SYSTEM),neogeo)
 INCLUDE += -I $(GAMBATTE_DIR)/libgambatte/include -I gb/include
+endif
 LIBS := $(CIRCLE_STDLIB_LIBS) $(CIRCLEHOME)/lib/sound/libsound.a
 
 # Frontend configuration
@@ -45,6 +71,7 @@ AUDIO_ID_auto = 0
 AUDIO_ID_hdmi = 1
 AUDIO_ID_pwm  = 2
 AUDIO_ID_none = 3
+CPPFLAGS += -DCONFIG_NEOGEO=$(if $(filter neogeo,$(SYSTEM)),1,0)
 CPPFLAGS += -DCONFIG_AUDIO=$(AUDIO_ID_$(AUDIO))
 CPPFLAGS += -DCONFIG_PROFILE=$(if $(filter 1,$(PROFILE)),1,0)
 
@@ -72,8 +99,24 @@ gb/crc32.o: gb/crc32.c
 	@echo "  CC    $@"
 	@$(CC) -I gb/include $(CFLAGS) -O3 -MMD -MP -c -o $@ $<
 
-# GnGeo's sources (SYSTEM=neogeo)
-GNGEO_SRC  = $(GNGEO_DIR)/gngeo/src
+# GnGeo: old C, built as it was written (implicit declarations, common
+# symbols in headers). The shim headers in neogeo/include stand in for SDL,
+# zlib and autoconf's config.h.
+GNGEO_CFLAGS = -I neogeo/include -I $(GNGEO_SRC) $(CFLAGS) -std=gnu99 \
+	-DHAVE_CONFIG_H -include stdarg.h -fcommon -fpermissive -w $(GNGEO_OPT)
+GNGEO_OPT ?= -O3 -fomit-frame-pointer
+
+$(GNGEO_OBJS): Makefile
+
+gngeo/%.o: $(GNGEO_SRC)/%.c
+	@echo "  CC    $@"
+	@mkdir -p $(dir $@)
+	@$(CC) $(GNGEO_CFLAGS) -MMD -MP -c -o $@ $<
+
+gngeo/%.o: $(GNGEO_SRC)/%.s
+	@echo "  AS    $@"
+	@mkdir -p $(dir $@)
+	@$(CC) $(ARCH) -g -c -o $@ $<
 
 # DrZ80 swaps register sets (EX AF,AF' and EXX) with SWP, which ARMv8 (the
 # Pi 4's Cortex-A72) no longer has. A load, a store and a move through r2
@@ -84,10 +127,38 @@ gngeo/asm/DrZ80.s: $(GNGEO_SRC)/drz80/DrZ80.s Makefile
 	@$(NODE) -e "process.stdout.write(require('fs').readFileSync(0, 'utf8').replace(/^(\s*)swp\s+(\w+),\2,\[r1\]/gm, '\$$1ldr r2,[r1]\n\$$1str \$$2,[r1]\n\$$1mov \$$2,r2'))" < $< > $@
 	@! grep -qw swp $@
 
+gngeo/drz80/DrZ80.o: gngeo/asm/DrZ80.s
+	@echo "  AS    $@"
+	@mkdir -p $(dir $@)
+	@$(CC) $(ARCH) -g -c -o $@ $<
+
+neogeo/neo_glue.o neogeo/sdl_shim.o: neogeo/%.o: neogeo/%.c
+	@echo "  CC    $@"
+	@$(CC) $(GNGEO_CFLAGS) $(if $(NEO_PI_READ_TEST),-DNEO_PI_READ_TEST=$(NEO_PI_READ_TEST)) -MMD -MP -c -o $@ $<
+
+# Pi-specific changes (patches/gngeo-core.patch: fixed zip names, no config
+# files, buffered zip reads) go to copies of roms.c, stb_zlib.c and unzip.c, so the
+# submodule stays untouched.
+GNGEO_PATCH ?= $(abspath ../patches/gngeo-core.patch)
+
+gngeo/patched/.patched: $(GNGEO_PATCH) $(GNGEO_PATCHED:%=$(GNGEO_SRC)/%.c)
+	@rm -rf gngeo/patched && mkdir -p gngeo/patched
+	@cp $(filter %.c,$^) gngeo/patched/
+	@echo "  PATCH gngeo/patched"
+	@patch -s -p2 -d gngeo/patched < $(GNGEO_PATCH)
+	@touch $@
+
+$(GNGEO_PATCHED:%=gngeo/patched/%.c): gngeo/patched/.patched ;
+
+$(GNGEO_PATCHED:%=gngeo/%.o): gngeo/%.o: gngeo/patched/%.c
+	@echo "  CC    $@"
+	@$(CC) $(GNGEO_CFLAGS) -MMD -MP -c -o $@ $<
+
 # Embedded boot ROMs
 gb/bootroms.o: $(DMG_BOOT) $(CGB_BOOT) $(SGB_BOOT) $(AGB_BOOT)
 
 -include $(DEPS)
 # Written by the compiler (-MMD); never remade by Circle's %.d rule
-$(GAMBATTE_OBJS:.o=.d): ;
+$(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d): ;
+-include $(GNGEO_OBJS:.o=.d)
 -include $(GAMBATTE_OBJS:.o=.d)

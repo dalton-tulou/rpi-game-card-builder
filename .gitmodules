@@ -1,0 +1,4 @@
+[submodule "external/circle-stdlib"]
+	path = external/circle-stdlib
+	url = https://github.com/smuehlst/circle-stdlib.git
+	ignore = dirty

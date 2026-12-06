@@ -43,6 +43,7 @@ volume, with the downloaded tools and only the system's own commands.
 ```bash
 git submodule update --init
 git -C external/circle-stdlib submodule update --init libs/circle libs/circle-newlib
+git -C external/gambatte-speedrun submodule update --init
 make setup          # once: newlib + Circle for each Pi model, in stdlib/ (slow)
 ```
 
@@ -56,6 +57,7 @@ patches/                Circle's FatFs, patched to read neighbouring clusters wi
                         SD command (fatfs-contiguous.patch), applied at build time
 stdlib/                 circle-stdlib built per Pi model by make setup (not tracked)
 tools/                  configure-stdlib.ts
+external/gambatte-speedrun  submodule (libgambatte in its gambatte_core submodule)
 external/circle-stdlib  submodule, v21 (pins Circle)
 ```
 

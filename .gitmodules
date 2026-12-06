@@ -2,3 +2,6 @@
 	path = external/circle-stdlib
 	url = https://github.com/smuehlst/circle-stdlib.git
 	ignore = dirty
+[submodule "external/gambatte-speedrun"]
+	path = external/gambatte-speedrun
+	url = https://github.com/pokemon-speedrunning/gambatte-speedrun.git

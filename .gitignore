@@ -1,0 +1,5 @@
+/build/
+/stdlib/
+/config.local.mk
+.DS_Store
+/.tools/

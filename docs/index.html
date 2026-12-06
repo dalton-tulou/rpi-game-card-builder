@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raspberry Pi Game Card Builder</title>
+<meta name="description" content="Turn an SD card into a game cartridge for a Raspberry Pi: one game per card, power on, and it plays. Game Boy, SNES and Neo Geo.">
+<style>
+:root {
+	--bg: #f6f4ef; --panel: #fffdf8; --text: #1d1d1b; --muted: #66625a; --line: #e2ddd2;
+	--accent: #2f7d46; --accent-soft: #e3efe4; --code: #efebe2;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #17181b; --panel: #1f2125; --text: #ecebe7; --muted: #a29f97; --line: #33363c;
+		--accent: #6cc387; --accent-soft: #223429; --code: #2a2c31;
+	}
+}
+* { box-sizing: border-box; }
+body {
+	margin: 0; background: var(--bg); color: var(--text);
+	font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { max-width: 860px; margin: 0 auto; padding: 48px 22px 64px; }
+h1 { font-size: 2.4rem; line-height: 1.15; margin: 0 0 .4em; letter-spacing: -.01em; }
+h2 { font-size: 1.35rem; margin: 2.4em 0 .6em; }
+h3 { font-size: 1.05rem; margin: 1.6em 0 .3em; }
+p, ul, ol { margin: 0 0 1em; }
+li { margin: .25em 0; }
+a { color: var(--accent); }
+.lead { font-size: 1.2rem; color: var(--muted); max-width: 40em; }
+.hero { margin: 32px 0 8px; }
+.hero img { display: block; width: 100%; height: auto; border-radius: 12px; }
+code { font: .88em ui-monospace, Menlo, monospace; background: var(--code); padding: .1em .35em; border-radius: 4px; }
+pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+.steps { counter-reset: step; list-style: none; padding: 0; display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+@media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }
+.steps li {
+	counter-increment: step; background: var(--panel); border: 1px solid var(--line);
+	border-radius: 12px; padding: 16px 18px 14px; margin: 0;
+}
+.steps li::before {
+	content: counter(step); display: inline-grid; place-items: center; width: 28px; height: 28px;
+	border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; margin-bottom: 6px;
+}
+.steps strong { display: block; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 1em; font-size: .95rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; }
+.note {
+	background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+	border-radius: 8px; padding: 14px 18px; margin: 1.4em 0;
+}
+footer { margin-top: 56px; color: var(--muted); font-size: .9rem; border-top: 1px solid var(--line); padding-top: 18px; }
+</style>
+</head>
+<body>
+<main>
+	<h1>Raspberry Pi Game Card Builder</h1>
+	<p class="lead">Turn an SD card into a game cartridge for a Raspberry Pi. Put one game on the card,
+	power on, and it plays: no menus, no operating system, no setup.</p>
+
+	<div class="hero">
+		<img src="pi-game-card.jpg" width="1536" height="1024"
+		     alt="A Raspberry Pi Model B on a wooden desk with a game SD card in its slot and three more game cards beside it, wired to a SNES-style gamepad and by a yellow composite cable to a small CRT television showing a space shooter">
+	</div>
+
+	<h2>What it is</h2>
+	<p>Three emulators that run directly on the Pi's hardware, without Linux: for the
+	<strong>Game Boy</strong>, the <strong>SNES</strong> and the <strong>Neo Geo</strong> arcade system.
+	Each SD card holds one game, so the card itself becomes the cartridge. Swap cards to swap games.</p>
+	<ul>
+		<li>Boots straight into the game: a Game Boy game starts in seconds.</li>
+		<li>Works on an old CRT television through the composite output, or on any HDMI screen.</li>
+		<li>Takes almost any USB gamepad, and asks once which button is which.</li>
+		<li>Saves are written to the card, safely: pulling the power keeps the previous save.</li>
+		<li>The same card works in a Raspberry Pi 1, Zero, 2, 3 or 4.</li>
+	</ul>
+
+	<h2>Making a card</h2>
+	<ol class="steps">
+		<li><strong>Open the builder page</strong>A single page you build on your own computer. It works
+		offline, and nothing leaves the computer.</li>
+		<li><strong>Drop a game on it</strong>A Game Boy or SNES ROM, or a Neo Geo game zip. The page recognises the
+		game and says if anything is missing.</li>
+		<li><strong>Pick the options</strong>Game Boy or Game Boy Color, the file name, and a border for
+		old TVs.</li>
+		<li><strong>Extract the zip onto the card</strong>A FAT32 SD card. Put it in the Pi and switch on.</li>
+	</ol>
+	<p>Saves and button setups already on the card are kept when you update it.</p>
+
+	<h2>Systems</h2>
+	<h3>Game Boy</h3>
+	<p>Based on gambatte, an accurate Game Boy emulator, with SameBoy's open-source boot ROMs.
+	Original Game Boy games can run in the classic green-grey, or coloured in the way a Game Boy Color
+	does it, including its button-combination palettes. Super Game Boy palettes are supported too.
+	On HDMI the picture is an exact 5× scale.</p>
+
+	<h3>SNES</h3>
+	<p>Based on Snes9x 2002, a Snes9x made fast for ARM handhelds. It handles cartridge games, and
+	supports extra chips such as the SA-1 and Super FX (those games want a faster Pi). The picture has the SNES's own wide pixels, so it fills
+	a TV the way a real SNES does. Battery saves are written to the card. NTSC versions play at the right
+	speed; PAL versions run a little fast.</p>
+
+	<h3>Neo Geo</h3>
+	<p>Based on GnGeo with fast ARM assembly CPU cores. The game is recognised from its files, among the
+	237 games GnGeo knows, clones included. You supply the game and the Neo Geo BIOS. Memory card and
+	high scores are saved to the card.</p>
+
+	<h2>What you need</h2>
+	<table>
+		<tr><th>Raspberry Pi</th><td>1 (A, B, A+, B+), Zero, Zero W, 2, 3, Zero 2 W, 4 or 400. Not the Pi 5.</td></tr>
+		<tr><th>Screen</th><td>HDMI, or a CRT TV on the composite output (the RCA socket on the Pi 1 B,
+		the 3.5 mm jack on later models). NTSC or PAL.</td></tr>
+		<tr><th>Sound</th><td>The 3.5 mm headphone jack, plus HDMI when the screen is on HDMI.</td></tr>
+		<tr><th>Controls</th><td>A USB gamepad or a USB keyboard. Plug in a new gamepad and a setup screen
+		asks for each button once; the result is saved on the card for that model of pad.</td></tr>
+		<tr><th>SD card</th><td>Any size, formatted FAT32.</td></tr>
+	</table>
+
+	<h2>Building it</h2>
+	<p>Builds on macOS (Apple silicon) and Linux (x86_64 or arm64). The build downloads the Arm
+	compiler and Node.js itself if the computer does not have suitable ones.</p>
+<pre><code>git clone https://github.com/dalton-tulou/rpi-game-card-builder
+cd rpi-game-card-builder
+git submodule update --init
+git -C external/circle-stdlib submodule update --init libs/circle libs/circle-newlib
+git -C external/gambatte-speedrun submodule update --init
+make setup      # once: builds the C library for each Pi model (slow)
+make webapp     # the builder page: build/webapp/game-card-builder.html</code></pre>
+	<p>The <a href="https://github.com/dalton-tulou/rpi-game-card-builder#readme">README</a> has the details:
+	requirements per system, build options, Game Boy settings, the SNES and Neo Geo file layouts, and profiling.</p>
+
+	<div class="note">
+		<strong>Personal use only.</strong> The finished emulators combine parts under licences that
+		cannot be mixed when passed on (GPL version 2 only, GPLv3, and non-commercial terms), so there are
+		no downloads: build them yourself, and do not share the builder page, which contains them.
+		No games or BIOS files are included; use your own.
+	</div>
+
+	<h2>Built with</h2>
+	<ul>
+		<li><a href="https://github.com/rsta2/circle">Circle</a> and
+		<a href="https://github.com/smuehlst/circle-stdlib">circle-stdlib</a>: bare-metal C++ for the Raspberry Pi</li>
+		<li><a href="https://github.com/pokemon-speedrunning/gambatte-speedrun">gambatte-speedrun</a>: the Game Boy core</li>
+		<li><a href="https://github.com/LIJI32/SameBoy">SameBoy</a>: open-source Game Boy boot ROMs</li>
+		<li><a href="https://github.com/libretro/snes9x2002">Snes9x 2002</a>: the SNES emulator</li>
+		<li><a href="https://github.com/ymartel06/GnGeo-Pi">GnGeo-Pi</a>: the Neo Geo emulator, with the Cyclone and DrZ80 CPU cores</li>
+	</ul>
+
+	<footer>Raspberry Pi is a trademark of Raspberry Pi Ltd. Game Boy, SNES and Neo Geo are trademarks of their
+	owners. This project is not affiliated with any of them.</footer>
+</main>
+</body>
+</html>

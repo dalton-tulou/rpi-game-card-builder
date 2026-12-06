@@ -9,3 +9,6 @@
 [submodule "external/gambatte-speedrun"]
 	path = external/gambatte-speedrun
 	url = https://github.com/pokemon-speedrunning/gambatte-speedrun.git
+[submodule "external/snes9x2002"]
+	path = external/snes9x2002
+	url = https://github.com/libretro/snes9x2002.git

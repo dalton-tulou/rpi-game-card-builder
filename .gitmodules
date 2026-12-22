@@ -12,3 +12,6 @@
 [submodule "external/snes9x2002"]
 	path = external/snes9x2002
 	url = https://github.com/libretro/snes9x2002.git
+[submodule "external/picodrive"]
+	path = external/picodrive
+	url = https://github.com/libretro/picodrive.git

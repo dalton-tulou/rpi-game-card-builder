@@ -12,7 +12,8 @@ import { inflateRawSync } from 'zlib';
 import { fileCandidate, findBios, readBios, REQUIRED_BIOS, zipCandidates } from './src/bios.ts';
 import { detectDriver, type Driver, parseDrv } from './src/drivers.ts';
 import { parseGBHeader } from './src/gb.ts';
-import { type Assets, concat, neoGeoFileName, packGB, packNeoGeo, packSNES, safeFileName } from './src/pack.ts';
+import { parseMDHeader } from './src/md.ts';
+import { type Assets, concat, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, safeFileName } from './src/pack.ts';
 import { parseSNESHeader } from './src/snes.ts';
 import { crc32, type Inflate, ZipReader } from './src/zip.ts';
 
@@ -72,6 +73,26 @@ function snesRom(o: { hiROM?: boolean; country?: number; sram?: number; satellav
 	return rom;
 }
 
+/** A minimal Mega Drive ROM: a reset vector and a header */
+function mdRom(o: { region?: string; saves?: boolean; system?: string } = {}): Uint8Array {
+	const rom = new Uint8Array(0x8000);
+	const put = (at: number, s: string) => rom.set(new TextEncoder().encode(s), at);
+	rom[6] = 0x02; // reset vector 0x200
+	put(0x100, (o.system ?? 'SEGA MEGA DRIVE').padEnd(16));
+	put(0x120, 'HEMMATEST'.padEnd(48));
+	put(0x150, 'TEST   GAME'.padEnd(48));
+	put(0x1b0, o.saves ? 'RA' : '  ');
+	put(0x1f0, (o.region ?? 'JUE').padEnd(16));
+	return rom;
+}
+
+/** The same ROM as an interleaved .smd image */
+function smd(rom: Uint8Array): Uint8Array {
+	const out = new Uint8Array(0x200 + rom.length);
+	for (let i = 0; i < rom.length; i++) out[0x200 + (i & ~0x3fff) + (i & 1 ? 0 : 0x2000) + ((i & 0x3fff) >> 1)] = rom[i];
+	return out;
+}
+
 async function main() {
 	const [webapp, out, gbPath, gamePath, biosPath] = process.argv.slice(2);
 	mkdirSync(out, { recursive: true });
@@ -87,6 +108,7 @@ async function main() {
 			gb: files(join(root, 'build', 'kernels', 'gb-auto'), kernelNames),
 			neogeo: files(join(root, 'build', 'kernels', 'neogeo-auto'), kernelNames),
 			snes: files(join(root, 'build', 'kernels', 'snes-auto'), kernelNames),
+			md: files(join(root, 'build', 'kernels', 'md-auto'), kernelNames),
 		},
 		gngeoData,
 	};
@@ -142,6 +164,28 @@ async function main() {
 	check('SNES card has the SNES kernel', Buffer.from(sk).includes('Snes9x 2002'));
 	const sCfg = new TextDecoder().decode(await sr.read(sr.entries.find((e) => e.name === 'snes/config.txt')!, inflate));
 	check('snes/config.txt', /^rom = test game\.sfc$/m.test(sCfg) && sr.entries.some((e) => e.name === 'snes/test game.sfc'));
+
+	// Mega Drive header
+	const md = parseMDHeader(mdRom({ saves: true }), 'x.bin');
+	check('Mega Drive header', md !== null && md.title === 'TEST GAME' && !md.pal && md.saves && !md.interleaved && !md.unsupported, JSON.stringify(md));
+	check('Mega Drive PAL-only regions', ['E', 'Europe', '8'].every((region) => parseMDHeader(mdRom({ region }), 'x.md')?.pal === true));
+	check('Mega Drive NTSC regions', ['U', 'J', 'UE', 'F', '4', ''].every((region) => parseMDHeader(mdRom({ region }), 'x.md')?.pal === false));
+	const ms = parseMDHeader(smd(mdRom()), 'x.bin');
+	check('interleaved .smd', ms !== null && ms.interleaved && ms.title === 'TEST GAME', JSON.stringify(ms));
+	check('32X game flagged', parseMDHeader(mdRom({ system: 'SEGA 32X' }), 'x.md')?.unsupported === '32X');
+	check('no header: by name only', parseMDHeader(mdRom({ system: '' }), 'x.gen') !== null && parseMDHeader(mdRom({ system: '' }), 'x.bin') === null);
+	check('other ROMs are not Mega Drive', [rom, snesRom(), copier].every((r) => parseMDHeader(r, 'x.bin') === null));
+	check('Mega Drive ROMs are not SNES or Game Boy', [mdRom(), smd(mdRom())].every((r) => parseSNESHeader(r, 'x.bin') === null && parseGBHeader(r, 'x.bin') === null));
+
+	// Mega Drive card
+	const mdZip = join(out, 'sdcard-md.zip');
+	writeFileSync(mdZip, concat(packMD(assets, { rom: mdRom(), romName: 'test game.md', border: true })));
+	check('Mega Drive card zip passes unzip -t', unzipTest(mdZip));
+	const mr = new ZipReader(readFileSync(mdZip));
+	const mk = await mr.read(mr.entries.find((e) => e.name === 'kernel.img')!, inflate);
+	check('Mega Drive card has the Mega Drive kernel', Buffer.from(mk).includes('PicoDrive'));
+	const mCfg = new TextDecoder().decode(await mr.read(mr.entries.find((e) => e.name === 'md/config.txt')!, inflate));
+	check('md/config.txt', /^rom = test game\.md$/m.test(mCfg) && mr.entries.some((e) => e.name === 'md/test game.md'));
 
 	// Driver list
 	const dz = new ZipReader(gngeoData);

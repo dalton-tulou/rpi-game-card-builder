@@ -14,7 +14,7 @@ export interface Assets {
 	boot: FileSet;
 	configTxt: Uint8Array;
 	/** One kernel per Pi model (kernel.img, kernel7.img, kernel7l.img) */
-	kernels: { gb: FileSet; neogeo: FileSet; snes: FileSet };
+	kernels: { gb: FileSet; neogeo: FileSet; snes: FileSet; md: FileSet };
 	gngeoData: Uint8Array;
 }
 
@@ -80,6 +80,25 @@ export function packSNES(a: Assets, o: SNESOptions): Uint8Array[] {
 	addCommon(zip, a, a.kernels.snes, o.border);
 	zip.add('snes/config.txt', enc.encode(`# The game in this folder (made by the Raspberry Pi Game Card Builder)\nrom = ${o.romName}\n`));
 	zip.add(`snes/${o.romName}`, o.rom);
+	return zip.finish();
+}
+
+export interface MDOptions {
+	rom: Uint8Array;
+	romName: string;
+	border: boolean;
+}
+
+export function packMD(a: Assets, o: MDOptions): Uint8Array[] {
+	const zip = new ZipWriter();
+	addCommon(zip, a, a.kernels.md, o.border);
+	const config =
+		'# Mega Drive settings, read at power-on (made by the Raspberry Pi Game Card Builder).\n' +
+		'# pad: 6 or 3 buttons; set 3 if an older game misreads the controls.\n\n' +
+		`rom = ${o.romName}\n` +
+		'pad = 6\n';
+	zip.add('md/config.txt', enc.encode(config));
+	zip.add(`md/${o.romName}`, o.rom);
 	return zip.finish();
 }
 

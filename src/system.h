@@ -10,6 +10,9 @@
 #ifndef CONFIG_SNES
 #define CONFIG_SNES		0
 #endif
-#define CONFIG_GB		(!CONFIG_NEOGEO && !CONFIG_SNES)
+#ifndef CONFIG_MD
+#define CONFIG_MD		0
+#endif
+#define CONFIG_GB		(!CONFIG_NEOGEO && !CONFIG_SNES && !CONFIG_MD)
 
 #endif

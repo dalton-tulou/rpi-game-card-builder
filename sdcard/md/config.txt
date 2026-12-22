@@ -1,0 +1,8 @@
+# Mega Drive settings, read at power-on.
+# rom: a file in md/, or a full path such as SD:/roms/game.md.
+#      Plain images (.md, .gen, .bin) and interleaved .smd ones both work.
+# pad: 6 (A B C X Y Z Mode) or 3 (A B C). A few older games misread the
+#      6-button pad; set 3 if the controls act up.
+
+rom = game.md
+pad = 6

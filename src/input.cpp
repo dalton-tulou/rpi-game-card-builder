@@ -39,6 +39,15 @@ const TInputFunction InputFunctions[] =
 	{"start", InputStart}, {"select", InputSelect},
 };
 #define SYSTEM_NAME	"snes"
+#elif CONFIG_MD
+const TInputFunction InputFunctions[] =
+{
+	{"up", InputUp}, {"down", InputDown}, {"left", InputLeft}, {"right", InputRight},
+	{"A", InputWest}, {"B", InputSouth}, {"C", InputEast},
+	{"X", InputL}, {"Y", InputNorth}, {"Z", InputR},
+	{"start", InputStart}, {"mode", InputSelect},
+};
+#define SYSTEM_NAME	"md"
 #else
 // The emulator takes East or North as A, South or West as B
 const TInputFunction InputFunctions[] =

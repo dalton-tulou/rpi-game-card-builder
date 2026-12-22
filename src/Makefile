@@ -5,6 +5,7 @@
 #   SYSTEM=gb:     GAMBATTE_DIR, DMG_BOOT, CGB_BOOT, SGB_BOOT, AGB_BOOT
 #   SYSTEM=neogeo: GNGEO_DIR, GNGEO_PATCH
 #   SYSTEM=snes:   SNES9X_DIR, SNES9X_ASM (tools/snes9x-asm.ts)
+#   SYSTEM=md:     PICODRIVE_DIR
 #
 
 include $(STDLIB_DIR)/Config.mk
@@ -16,6 +17,8 @@ ifeq ($(SYSTEM),neogeo)
 OBJS += neogeo/neogeo.o
 else ifeq ($(SYSTEM),snes)
 OBJS += snes/snes.o
+else ifeq ($(SYSTEM),md)
+OBJS += md/megadrive.o
 else
 OBJS += emulator.o sram.o gb/config.o gb/bootroms.o
 endif
@@ -67,16 +70,39 @@ ifeq ($(SYSTEM),snes)
 OBJS += $(SNES9X_OBJS)
 endif
 
+# PicoDrive core (SYSTEM=md): the file set of its common.mak for ARM, with
+# all its assembly (Cyclone for the 68000, DrZ80, renderer, memory, YM2612,
+# mixer), without the recompilers and their 4 MB buffer (cpu/drc/cmn.c). The Mega-CD, 32X and Master System code
+# is linked in but never turned on: PicoDrive does not build without it
+# (its NO_32X is broken). md/md_glue.c replaces its libretro frontend.
+PICO_C    = $(addprefix pico/,pico cart memory state sek z80if videoport draw2 draw mode4 misc \
+	    eeprom patch debug media sms \
+	    cd/mcd cd/memory cd/sek cd/cdc cd/cdd cd/cd_image cd/cd_parse cd/gfx cd/gfx_dma \
+	    cd/misc cd/pcm cd/megasd \
+	    32x/32x 32x/memory 32x/draw 32x/sh2soc 32x/pwm pico/pico pico/memory pico/xpcm \
+	    carthw/carthw carthw/eeprom_spi carthw/svp/svp carthw/svp/memory carthw/svp/ssp16 \
+	    sound/sound sound/resampler sound/sn76496 sound/ym2612 sound/ym2413 sound/vgm) \
+	    cpu/sh2/sh2 cpu/sh2/mame/sh2pico unzip/unzip \
+	    $(addprefix zlib/,adler32 compress crc32 deflate gzio inffast inflate inftrees trees zutil)
+PICO_ASM  = $(addprefix pico/,draw_arm draw2_arm memory_arm misc_arm cd/misc_arm cd/memory_arm \
+	    32x/draw_arm 32x/memory_arm \
+	    sound/ym2612_arm sound/mix_arm m68kif_cyclone) cpu/cyclone/tools/idle cpu/DrZ80/drz80
+PICO_OBJS = $(addprefix picodrive/,$(addsuffix .o,$(PICO_C) $(PICO_ASM) Cyclone)) md/md_glue.o
+ifeq ($(SYSTEM),md)
+OBJS += $(PICO_OBJS)
+endif
+
 EXTRACLEAN = gb/*.o gb/*.d $(GAMBATTE_OBJS) $(GAMBATTE_OBJS:.o=.d) \
 	     neogeo/*.o neogeo/*.d $(GNGEO_OBJS) $(GNGEO_OBJS:.o=.d) $(GNGEO_PATCHED:%=gngeo/patched/%.c) gngeo/patched/.patched \
-	     snes/*.o snes/*.d $(SNES9X_OBJS) $(SNES9X_OBJS:.o=.d) snes9x/src
+	     snes/*.o snes/*.d $(SNES9X_OBJS) $(SNES9X_OBJS:.o=.d) snes9x/src \
+	     md/*.o md/*.d $(PICO_OBJS) $(PICO_OBJS:.o=.d) picodrive/gen
 
 include $(CIRCLEHOME)/Rules.mk
 
 # GnGeo objects write their own .d files (-MMD) with the flags they need;
 # Circle's generic %.d rule would get the include paths wrong.
 # The same goes for libgambatte's.
-DEPS := $(filter-out $(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d) $(SNES9X_OBJS:.o=.d),$(DEPS))
+DEPS := $(filter-out $(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d) $(SNES9X_OBJS:.o=.d) $(PICO_OBJS:.o=.d),$(DEPS))
 
 INCLUDE := $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE)
 ifeq ($(SYSTEM),gb)
@@ -91,6 +117,7 @@ AUDIO_ID_pwm  = 2
 AUDIO_ID_none = 3
 CPPFLAGS += -DCONFIG_NEOGEO=$(if $(filter neogeo,$(SYSTEM)),1,0)
 CPPFLAGS += -DCONFIG_SNES=$(if $(filter snes,$(SYSTEM)),1,0)
+CPPFLAGS += -DCONFIG_MD=$(if $(filter md,$(SYSTEM)),1,0)
 CPPFLAGS += -DCONFIG_AUDIO=$(AUDIO_ID_$(AUDIO))
 CPPFLAGS += -DCONFIG_PROFILE=$(if $(filter 1,$(PROFILE)),1,0)
 
@@ -212,12 +239,73 @@ snes/snes_glue.o: snes/snes_glue.c
 	@echo "  CC    $@"
 	@$(CC) $(SNES9X_CFLAGS) -MMD -MP -c -o $@ $<
 
+# PicoDrive: its own zlib and headers, and those generated in picodrive/gen
+PICO_CFLAGS = -I picodrive/gen -I picodrive/gen/pico -I $(PICODRIVE_DIR) -I $(PICODRIVE_DIR)/pico \
+	-I $(PICODRIVE_DIR)/zlib $(CFLAGS) -std=gnu99 -DNDEBUG -DEMU_C68K -D_USE_DRZ80 \
+	-D_ASM_DRAW_C -D_ASM_MEMORY_C -D_ASM_YM2612_C -D_ASM_MISC_C -D_ASM_CD_MEMORY_C \
+	-D_ASM_32X_DRAW -D_ASM_32X_MEMORY_C \
+	-fno-common -fno-strict-aliasing -ffast-math -fpermissive -w $(PICO_OPT)
+PICO_OPT ?= -O3 -fomit-frame-pointer
+
+$(PICO_OBJS): Makefile picodrive/gen/pico/pico_int_offs.h
+
+# The structure offsets PicoDrive's assembly needs, from the list in its
+# tools/mkoffsets.sh (which itself needs a readelf on the build machine and
+# shares files in /tmp): the compiler writes each one into assembly text
+picodrive/gen/pico/pico_int_offs.h: $(PICODRIVE_DIR)/tools/mkoffsets.sh $(PICODRIVE_DIR)/pico/pico_int.h Makefile
+	@echo "  GEN   $@"
+	@mkdir -p $(dir $@)
+	@{ echo '#include <stddef.h>'; echo '#include <pico/pico_int.h>'; echo 'void f (void) {'; \
+	   awk '$$1 == "get_define" && $$2 ~ /^OFS_/ { n = $$2; m = ""; \
+		for (i = 4; $$i != ";" && i <= NF; i++) { n = n (i > 4 ? "_" : "") $$i; m = m (i > 4 ? "." : "") $$i } \
+		printf "asm volatile (\"@OFS %s %%c0\" : : \"i\" (offsetof (struct %s, %s)));\n", n, $$3, m }' $<; \
+	   echo '}'; } > picodrive/gen/offsets.c
+	@$(CC) $(PICO_CFLAGS) -S -o picodrive/gen/offsets.s picodrive/gen/offsets.c
+	@awk '$$1 == "@OFS" { print "#define", $$2, $$3 }' picodrive/gen/offsets.s > $@.tmp
+	@grep -q OFS_EST_HighPal $@.tmp && mv $@.tmp $@
+
+# Cyclone is a program that writes the 68000 core; it runs on the build machine
+HOST_CXX    ?= c++
+CYCLONE_DIR  = $(PICODRIVE_DIR)/cpu/cyclone
+CYCLONE_SRCS = $(addprefix $(CYCLONE_DIR)/,Main.cpp Ea.cpp OpAny.cpp OpArith.cpp OpBranch.cpp OpLogic.cpp OpMove.cpp Disa/Disa.c)
+
+picodrive/gen/Cyclone.s: $(CYCLONE_SRCS) $(PICODRIVE_DIR)/cpu/cyclone_config.h Makefile
+	@echo "  GEN   $@"
+	@mkdir -p $(dir $@)
+	@$(HOST_CXX) -O1 -w -x c++ -DHAVE_ARMv6=1 -DCONFIG_FILE='"../cyclone_config.h"' \
+		-o picodrive/gen/cyclone_gen $(CYCLONE_SRCS)
+	@cd picodrive/gen && ./cyclone_gen > /dev/null
+
+picodrive/Cyclone.o: picodrive/gen/Cyclone.s
+	@echo "  AS    $@"
+	@$(CC) $(ARCH) -g -c -o $@ $<
+
+picodrive/%.o: $(PICODRIVE_DIR)/%.c
+	@echo "  CC    $@"
+	@mkdir -p $(dir $@)
+	@$(CC) $(PICO_CFLAGS) -MMD -MP -c -o $@ $<
+
+picodrive/%.o: $(PICODRIVE_DIR)/%.S
+	@echo "  AS    $@"
+	@mkdir -p $(dir $@)
+	@$(CC) $(PICO_CFLAGS) -MMD -MP -c -o $@ $<
+
+picodrive/%.o: $(PICODRIVE_DIR)/%.s
+	@echo "  AS    $@"
+	@mkdir -p $(dir $@)
+	@$(CC) $(ARCH) -g -c -o $@ $<
+
+md/md_glue.o: md/md_glue.c
+	@echo "  CC    $@"
+	@$(CC) $(PICO_CFLAGS) -MMD -MP -c -o $@ $<
+
 # Embedded boot ROMs
 gb/bootroms.o: $(DMG_BOOT) $(CGB_BOOT) $(SGB_BOOT) $(AGB_BOOT)
 
 -include $(DEPS)
 # Written by the compiler (-MMD); never remade by Circle's %.d rule
-$(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d) $(SNES9X_OBJS:.o=.d): ;
+$(GNGEO_OBJS:.o=.d) $(GAMBATTE_OBJS:.o=.d) $(SNES9X_OBJS:.o=.d) $(PICO_OBJS:.o=.d): ;
 -include $(GNGEO_OBJS:.o=.d)
 -include $(GAMBATTE_OBJS:.o=.d)
 -include $(SNES9X_OBJS:.o=.d)
+-include $(PICO_OBJS:.o=.d)

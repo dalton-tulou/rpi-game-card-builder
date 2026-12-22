@@ -69,6 +69,8 @@ boolean CKernel::Initialize (void)
 	m_Logger.Write (FromKernel, LogNotice, "Raspberry Pi Game Card Builder (Neo Geo, GnGeo), built " __DATE__ " " __TIME__);
 #elif CONFIG_SNES
 	m_Logger.Write (FromKernel, LogNotice, "Raspberry Pi Game Card Builder (SNES, Snes9x 2002), built " __DATE__ " " __TIME__);
+#elif CONFIG_MD
+	m_Logger.Write (FromKernel, LogNotice, "Raspberry Pi Game Card Builder (Mega Drive, PicoDrive), built " __DATE__ " " __TIME__);
 #else
 	m_Logger.Write (FromKernel, LogNotice, "Raspberry Pi Game Card Builder (Game Boy, gambatte-speedrun), built " __DATE__ " " __TIME__);
 #endif

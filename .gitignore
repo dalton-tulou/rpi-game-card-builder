@@ -17,6 +17,8 @@
 /src/neogeo/*.d
 /src/snes/*.o
 /src/snes/*.d
+/src/md/*.o
+/src/md/*.d
 /tools/webapp/node_modules/
 
 # Games and BIOS files never go in the repository
@@ -36,6 +38,8 @@
 *.swc
 *.fig
 *.srm
+*.gen
+*.smd
 /games/
 /roms/
 

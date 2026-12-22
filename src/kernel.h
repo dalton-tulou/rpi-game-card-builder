@@ -26,6 +26,8 @@
 #include "neogeo/neogeo.h"
 #elif CONFIG_SNES
 #include "snes/snes.h"
+#elif CONFIG_MD
+#include "md/megadrive.h"
 #else
 #include "emulator.h"
 #include "sram.h"
@@ -95,6 +97,8 @@ private:
 	CNeoGeo			m_Emulator;	// saves NVRAM and memory card itself
 #elif CONFIG_SNES
 	CSnes			m_Emulator;	// saves the cartridge RAM itself
+#elif CONFIG_MD
+	CMegaDrive		m_Emulator;	// saves the cartridge RAM itself
 #else
 	CEmulator		m_Emulator;
 	CSRAM			m_SRAM;

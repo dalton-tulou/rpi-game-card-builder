@@ -5,6 +5,7 @@
 #define _video_h
 
 #include <circle/bcmframebuffer.h>
+#include <circle/timer.h>
 #include <circle/types.h>
 #include <stdint.h>
 
@@ -16,13 +17,13 @@
 // Initialize() finds out which and sizes the framebuffer to match:
 //   HDMI: the display's own aspect ratio, e.g. 16:9 at 1280x720 gives
 //         256x144 for the Game Boy (exactly 5x), 398x224 for the Neo Geo
-//         and 352x224 for the SNES
+//         352x224 for the SNES and 440x224 for the Mega Drive
 //   composite: 4:3 (sdtv_aspect=1), never narrower than the emulated
 //         screen, plus a black border of nOverscan percent of the picture
 //         size on each side, so a CRT's bezel does not hide the edges
 // The SNES draws pixels 8:7 as wide as tall (SCREEN_PIXEL_W:H), so its
 // framebuffer is narrower by that and the GPU stretches it to the width
-// a SNES picture has on a TV.
+// a SNES picture has on a TV. The Mega Drive's are 32:35, narrower than tall.
 #if CONFIG_NEOGEO
 #define SCREEN_WIDTH		304
 #define SCREEN_HEIGHT		224
@@ -34,6 +35,13 @@ typedef uint16_t TScreenPixel;
 #define SCREEN_PIXEL_W		8
 #define SCREEN_PIXEL_H		7
 #define SCREEN_DEPTH		16	// RGB565, as Snes9x draws
+typedef uint16_t TScreenPixel;
+#elif CONFIG_MD
+#define SCREEN_WIDTH		320
+#define SCREEN_HEIGHT		224
+#define SCREEN_PIXEL_W		32
+#define SCREEN_PIXEL_H		35
+#define SCREEN_DEPTH		16	// RGB565, as PicoDrive draws
 typedef uint16_t TScreenPixel;
 #else
 #define SCREEN_WIDTH		160
@@ -59,6 +67,9 @@ public:
 	// TRUE if the firmware drives an HDMI display (FALSE: composite out).
 	// Valid after Initialize().
 	boolean IsHDMI (void) const	{ return m_bHDMI; }
+
+	// The display's refresh rate as Present() measured it: 50 or 60 (Hz)
+	unsigned GetRefreshRate (void) const	{ return m_nPeriod > CLOCKHZ / 55 ? 50 : 60; }
 
 #if CONFIG_GB
 	// gambatte renders into this buffer (SCREEN_WIDTH x SCREEN_HEIGHT)

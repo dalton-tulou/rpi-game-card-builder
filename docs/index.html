@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Game Card Builder</title>
-<meta name="description" content="Turn an SD card into a game cartridge for a Raspberry Pi: one game per card, power on, and it plays. Game Boy, SNES and Neo Geo.">
+<meta name="description" content="Turn an SD card into a game cartridge for a Raspberry Pi: one game per card, power on, and it plays. Game Boy, SNES, Mega Drive and Neo Geo.">
 <style>
 :root {
 	--bg: #f6f4ef; --panel: #fffdf8; --text: #1d1d1b; --muted: #66625a; --line: #e2ddd2;
@@ -67,8 +67,9 @@ footer { margin-top: 56px; color: var(--muted); font-size: .9rem; border-top: 1p
 	</div>
 
 	<h2>What it is</h2>
-	<p>Three emulators that run directly on the Pi's hardware, without Linux: for the
-	<strong>Game Boy</strong>, the <strong>SNES</strong> and the <strong>Neo Geo</strong> arcade system.
+	<p>Four emulators that run directly on the Pi's hardware, without Linux: for the
+	<strong>Game Boy</strong>, the <strong>SNES</strong>, the <strong>Mega Drive</strong> and the
+	<strong>Neo Geo</strong> arcade system.
 	Each SD card holds one game, so the card itself becomes the cartridge. Swap cards to swap games.</p>
 	<ul>
 		<li>Boots straight into the game: a Game Boy game starts in seconds.</li>
@@ -82,7 +83,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: .9rem; border-top: 1p
 	<ol class="steps">
 		<li><strong>Open the builder page</strong>A single page you build on your own computer. It works
 		offline, and nothing leaves the computer.</li>
-		<li><strong>Drop a game on it</strong>A Game Boy or SNES ROM, or a Neo Geo game zip. The page recognises the
+		<li><strong>Drop a game on it</strong>A Game Boy, SNES or Mega Drive ROM, or a Neo Geo game zip. The page recognises the
 		game and says if anything is missing.</li>
 		<li><strong>Pick the options</strong>Game Boy or Game Boy Color, the file name, and a border for
 		old TVs.</li>
@@ -102,6 +103,12 @@ footer { margin-top: 56px; color: var(--muted); font-size: .9rem; border-top: 1p
 	supports extra chips such as the SA-1 and Super FX (those games want a faster Pi). The picture has the SNES's own wide pixels, so it fills
 	a TV the way a real SNES does. Battery saves are written to the card. NTSC versions play at the right
 	speed; PAL versions run a little fast.</p>
+
+	<h3>Mega Drive</h3>
+	<p>Based on PicoDrive with its fast ARM assembly. It plays Mega Drive (Genesis) cartridges with a 3- or
+	6-button pad, and shows both of the console's picture widths as wide as a TV does. NTSC and PAL
+	versions both play at the right speed. Battery saves are written to the card. The newest of the four,
+	and not yet tried with many games.</p>
 
 	<h3>Neo Geo</h3>
 	<p>Based on GnGeo with fast ARM assembly CPU cores. The game is recognised from its files, among the
@@ -127,10 +134,11 @@ cd rpi-game-card-builder
 git submodule update --init
 git -C external/circle-stdlib submodule update --init libs/circle libs/circle-newlib
 git -C external/gambatte-speedrun submodule update --init
+git -C external/picodrive submodule update --init cpu/cyclone pico/sound/emu2413
 make setup      # once: builds the C library for each Pi model (slow)
 make webapp     # the builder page: build/webapp/game-card-builder.html</code></pre>
 	<p>The <a href="https://github.com/dalton-tulou/rpi-game-card-builder#readme">README</a> has the details:
-	requirements per system, build options, Game Boy settings, the SNES and Neo Geo file layouts, and profiling.</p>
+	requirements per system, build options, Game Boy settings, the SNES, Mega Drive and Neo Geo file layouts, and profiling.</p>
 
 	<div class="note">
 		<strong>Personal use only.</strong> The finished emulators combine parts under licences that
@@ -146,10 +154,11 @@ make webapp     # the builder page: build/webapp/game-card-builder.html</code></
 		<li><a href="https://github.com/pokemon-speedrunning/gambatte-speedrun">gambatte-speedrun</a>: the Game Boy core</li>
 		<li><a href="https://github.com/LIJI32/SameBoy">SameBoy</a>: open-source Game Boy boot ROMs</li>
 		<li><a href="https://github.com/libretro/snes9x2002">Snes9x 2002</a>: the SNES emulator</li>
+		<li><a href="https://github.com/libretro/picodrive">PicoDrive</a>: the Mega Drive emulator</li>
 		<li><a href="https://github.com/ymartel06/GnGeo-Pi">GnGeo-Pi</a>: the Neo Geo emulator, with the Cyclone and DrZ80 CPU cores</li>
 	</ul>
 
-	<footer>Raspberry Pi is a trademark of Raspberry Pi Ltd. Game Boy, SNES and Neo Geo are trademarks of their
+	<footer>Raspberry Pi is a trademark of Raspberry Pi Ltd. Game Boy, SNES, Mega Drive and Neo Geo are trademarks of their
 	owners. This project is not affiliated with any of them.</footer>
 </main>
 </body>

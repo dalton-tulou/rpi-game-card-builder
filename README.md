@@ -2,12 +2,12 @@
 
 Turns an SD card into a game cartridge for a Raspberry Pi (1, Zero, 2, 3 or 4): put one game on the card, power on, and it plays.
 
-There are three kernels: a Game Boy / Game Boy Color emulator, a [Neo Geo](#neo-geo) one and a [SNES](#snes) one, all running bare-metal on the Pi using [Circle](https://github.com/rsta2/circle) through [circle-stdlib](https://github.com/smuehlst/circle-stdlib) (newlib and the
+There are four kernels: a Game Boy / Game Boy Color emulator, a [Neo Geo](#neo-geo) one, a [SNES](#snes) one and a [Mega Drive](#mega-drive) one, all running bare-metal on the Pi using [Circle](https://github.com/rsta2/circle) through [circle-stdlib](https://github.com/smuehlst/circle-stdlib) (newlib and the
 C++ standard library). The Game Boy core is libgambatte from
 [gambatte-speedrun](https://github.com/pokemon-speedrunning/gambatte-speedrun);
 the boot ROMs are [SameBoy](https://github.com/LIJI32/SameBoy)'s open-source
 ones, committed built in `bootroms/`. `SYSTEM=neogeo` builds a [Neo Geo](#neo-geo) kernel
-instead, `SYSTEM=snes` a [SNES](#snes) one.
+instead, `SYSTEM=snes` a [SNES](#snes) one and `SYSTEM=md` a [Mega Drive](#mega-drive) one.
 
 The game is read from the SD card, as `gb/config.txt` says, so it can be
 swapped without rebuilding. There is no file browser and no save states.
@@ -24,13 +24,13 @@ drop a game on it and it gives you a zip to extract onto the card.
 ## The builder page
 
 `make webapp` builds all the kernels and puts them, the Pi firmware and GnGeo's
-driver list into one page, `build/webapp/game-card-builder.html` (about 10 MB).
+driver list into one page, `build/webapp/game-card-builder.html` (about 12 MB).
 Open it from disk in Chrome, Safari or Firefox; it works offline and nothing
 leaves the computer.
 
-- Drop a Game Boy ROM (`.gb`, `.gbc`), a SNES ROM (`.sfc`, `.smc`), a zip
-  holding either, or a Neo Geo game zip. The page reads the Game Boy or SNES
-  header (title, colour support, saves, PAL) or matches the zip's CRCs
+- Drop a Game Boy ROM (`.gb`, `.gbc`), a SNES ROM (`.sfc`, `.smc`), a Mega
+  Drive ROM (`.md`, `.gen`, `.bin`, `.smd`), a zip holding any of them, or a
+  Neo Geo game zip. The page reads the ROM's header (title, colour support, saves, PAL) or matches the zip's CRCs
   against GnGeo's driver list the way the kernel does, and says which game
   it is or which files are missing.
 - Game Boy: pick Game Boy or Game Boy Color (only Color for Color-only
@@ -42,7 +42,7 @@ leaves the computer.
   inside the game zip are used too. The game is repacked uncompressed, which
   loads much faster on the Pi.
 - The file name on the card can be changed; the page writes it into
-  `gb/config.txt`, `neogeo/config.txt` or `snes/config.txt`.
+  `gb/config.txt`, `neogeo/config.txt`, `snes/config.txt` or `md/config.txt`.
 - CRT border on or off sets `overscan=` in `cmdline.txt`.
 
 Extract the zip onto the card's top level and let it replace what is there.
@@ -84,7 +84,7 @@ the basic tools, which most systems already have:
 |--------|---------|
 | macOS | `xcode-select --install` |
 | Debian, Ubuntu, Raspberry Pi OS (64-bit) | `sudo apt install build-essential git rsync curl xz-utils zip unzip` |
-| Fedora | `sudo dnf install make gcc git rsync curl xz patch zip unzip` |
+| Fedora | `sudo dnf install make gcc gcc-c++ git rsync curl xz patch zip unzip` |
 | Arch | `sudo pacman -S --needed base-devel git rsync curl zip unzip` |
 
 The build needs two more, and downloads them into `.tools/` the first time
@@ -119,6 +119,7 @@ volume, with the downloaded tools and only the system's own commands.
 git submodule update --init
 git -C external/circle-stdlib submodule update --init libs/circle libs/circle-newlib
 git -C external/gambatte-speedrun submodule update --init
+git -C external/picodrive submodule update --init cpu/cyclone pico/sound/emu2413
 make setup          # once: newlib + Circle for each Pi model, in stdlib/ (slow)
 make sdcard         # kernels, config, firmware and gb/ in build/sdcard/
 make check          # optional: type-checks the TypeScript (installs TypeScript)
@@ -131,7 +132,7 @@ Copy `build/sdcard/*` to a FAT32-formatted SD card, then put the game in
 
 | Variable      | Values                         | Default            |
 |---------------|--------------------------------|--------------------|
-| `SYSTEM`      | `gb`, `neogeo`, `snes`         | `gb`               |
+| `SYSTEM`      | `gb`, `neogeo`, `snes`, `md`   | `gb`               |
 | `AUDIO`       | `auto`, `hdmi`, `pwm`, `none`  | `auto` (headphone jack, plus HDMI with an HDMI display) |
 | `PROFILE`     | `0`, `1`                       | `0`                |
 | `MODELS`      | `1`, `2`, `3`, `4` (Circle's RASPPI) | `1 2 4`          |
@@ -205,7 +206,7 @@ per-frame times for each part of the main loop every 5 s.
     `left`, `right`) or `none`.
   - Keyboard: arrows; Z = B; X = A; Enter = Start; Right Shift or
     Backspace = Select. The SNES kernel also uses A = Y, S = X, Q = L and
-    W = R.
+    W = R; the Mega Drive's keys are [below](#mega-drive).
 - **Log:** serial, 115200 8N1 on GPIO 14 (TX) and 15 (RX).
 
 ## Neo Geo
@@ -281,6 +282,41 @@ snes/save/              cartridge RAM (<game>.srm), created on demand
 - Speed on the Pi 1 and Zero is not measured yet; the Pi 2 and later should
   have power to spare.
 
+## Mega Drive
+
+`make SYSTEM=md sdcard` builds a Mega Drive (Genesis) kernel instead, with
+[PicoDrive](https://github.com/libretro/picodrive) and all its ARM assembly:
+the Cyclone (68000) and DrZ80 (Z80) CPU cores, the renderer, the memory
+handlers and the YM2612. It is for personal use only (see [Licence](#licence)).
+
+```
+md/config.txt           "rom = <file>": the ROM in md/ (or a full SD: path);
+                        without this file, game.md
+                        "pad = 6" or "pad = 3": the controller's buttons
+md/<game>.md            the game (.md, .gen or .bin, or an interleaved .smd)
+md/save/                cartridge RAM or EEPROM (<game>.srm), created on demand
+```
+
+- Mega Drive cartridges only, including Virtua Racing with its SVP chip
+  (which wants a fast Pi: the chip is interpreted). 32X, Mega-CD, Master
+  System and Sega Pico games are not supported.
+- The picture is as wide as on a TV: 320x224 in a 440x224 framebuffer on
+  16:9 HDMI, stretched by the GPU; on composite it gets the CRT border.
+  Games and screens in the 256-pixel mode are smoothed to the same width.
+  PAL games that use 240 lines lose 8 at the top and at the bottom.
+- A game that has a US version in it runs as one, at 60 Hz. PAL-only games
+  run at their right 50 Hz speed, on a 60 Hz display too: every sixth refresh
+  repeats a picture, so scrolling is a little less smooth.
+- Sound is rendered at 48 kHz when HDMI is in use, else at 44.1 kHz.
+- Controls: the gamepad's are chosen in the button setup (A, B, C, X, Y, Z,
+  start, mode). Keyboard: A, Z, X = A, B, C; Q, S, W = X, Y, Z; Enter = Start;
+  Backspace or Right Shift = Mode. Player 2 is not connected.
+- A few older games misread the 6-button pad. Set `pad = 3` for them.
+- The cartridge RAM is written to `md/save/` about a second after it stops
+  changing. `.srm` files from PicoDrive in RetroArch load as they are.
+- So far tested only in QEMU with a homemade test ROM, not with commercial
+  games or on a real Pi; its speed on the Pi 1 and Zero is not measured.
+
 ## Saves
 
 Saves go to `saves/<TITLE>-<ROMCRC>.sav` on the SD card, one per game. The kernel checks
@@ -318,7 +354,9 @@ src/                    Circle kernel
                         SDL and zlib stand-ins
   snes/                 Snes9x 2002 frontend (SYSTEM=snes): CSnes, and
                         snes_glue.c in place of the core's libretro glue
-  system.h              CONFIG_NEOGEO, CONFIG_SNES, CONFIG_GB
+  md/                   PicoDrive frontend (SYSTEM=md): CMegaDrive, and
+                        md_glue.c in place of the core's libretro frontend
+  system.h              CONFIG_NEOGEO, CONFIG_SNES, CONFIG_MD, CONFIG_GB
 bootroms/               SameBoy's boot ROMs, built (make bootroms rebuilds them)
 testrom/                SRAM and input test ROM (RGBDS), source and built ROM
 patches/                Pi-specific changes, applied to copies at build time: the GnGeo
@@ -331,11 +369,12 @@ stdlib/                 circle-stdlib built per Pi model by make setup (not trac
 tools/                  profile-report.ts, configure-stdlib.ts, snes9x-asm.ts; webapp/,
                         the builder page
 sdcard/                 config.txt and cmdline.txt for the boot partition, gb/config.txt,
-                        snes/config.txt
+                        snes/config.txt, md/config.txt
 external/gambatte-speedrun  submodule (libgambatte in its gambatte_core submodule)
 external/circle-stdlib  submodule, v21 (pins Circle)
 external/gngeo          submodule, GnGeo-Pi (GnGeo 0.8.5 with Cyclone and DrZ80)
 external/snes9x2002     submodule, libretro's Snes9x 2002
+external/picodrive      submodule, libretro's PicoDrive (Cyclone and emu2413 in its own)
 ```
 
 ## Licence
@@ -359,3 +398,7 @@ restriction; the conflict arises only when the parts are linked together.
 `SYSTEM=snes` kernels are for personal use only and must not be distributed
 either. Snes9x's licence allows only non-commercial use and conflicts with
 the GPLv3 of Circle in the same way.
+
+`SYSTEM=md` kernels are for personal use only and must not be distributed
+either: PicoDrive's licence and DrZ80 allow only non-commercial use, which
+conflicts with the GPLv3 of Circle too.

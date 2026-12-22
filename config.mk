@@ -11,6 +11,8 @@
 #         loaded from the zip SD:/neogeo/config.txt names. Personal use only: see README.
 # snes:   SNES (Snes9x 2002), ROM loaded from the file SD:/snes/config.txt
 #         names. Personal use only: see README.
+# md:     Mega Drive (PicoDrive with the Cyclone and DrZ80 CPU cores), ROM
+#         loaded from the file SD:/md/config.txt names. Personal use only: see README.
 SYSTEM ?= gb
 
 PROFILE ?= 0

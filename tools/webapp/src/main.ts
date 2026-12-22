@@ -3,14 +3,16 @@
 import { type BiosFile, type Candidate, extraBios, fileCandidate, findBios, readBios, REQUIRED_BIOS, zipCandidates } from './bios.ts';
 import { detectDriver, type Driver, isBiosRegion } from './drivers.ts';
 import { type GBHeader, MAX_ROM_SIZE, parseGBHeader } from './gb.ts';
-import { type Assets, type FileSet, type GBSystem, neoGeoFileName, packGB, packNeoGeo, packSNES, safeFileName } from './pack.ts';
+import { MAX_MD_ROM_SIZE, type MDHeader, parseMDHeader } from './md.ts';
+import { type Assets, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, safeFileName } from './pack.ts';
 import { MAX_SNES_ROM_SIZE, parseSNESHeader, type SNESHeader } from './snes.ts';
 import { baseName, browserInflate, isZip, ZipError, ZipReader } from './zip.ts';
 
 type Game =
 	| { kind: 'gb'; rom: Uint8Array; header: GBHeader; name: string; from: string }
 	| { kind: 'neogeo'; zip: ZipReader; driver: Driver; name: string; candidates: Candidate[] }
-	| { kind: 'snes'; rom: Uint8Array; header: SNESHeader; name: string; from: string };
+	| { kind: 'snes'; rom: Uint8Array; header: SNESHeader; name: string; from: string }
+	| { kind: 'md'; rom: Uint8Array; header: MDHeader; name: string; from: string };
 
 let game: Game | null = null;
 let biosCandidates: Candidate[] = [];
@@ -54,9 +56,12 @@ async function identify(file: File): Promise<Game> {
 	if (!isZip(data)) {
 		const header = parseGBHeader(data, file.name);
 		if (header) return gbGame(data, header, file.name, file.name);
+		// Before the SNES: its header is easier to tell
+		const md = parseMDHeader(data, file.name);
+		if (md) return mdGame(data, md, file.name, file.name);
 		const snes = parseSNESHeader(data, file.name);
 		if (snes) return snesGame(data, snes, file.name, file.name);
-		throw new Rejected(`${file.name} is not a Game Boy or SNES ROM, nor a zip file.`);
+		throw new Rejected(`${file.name} is not a Game Boy, SNES or Mega Drive ROM, nor a zip file.`);
 	}
 
 	const zip = new ZipReader(data);
@@ -94,6 +99,15 @@ async function identify(file: File): Promise<Game> {
 		return snesGame(rom, header, baseName(e.name), `${baseName(e.name)} from ${file.name}`);
 	}
 
+	// A zipped Mega Drive ROM. Other files are named .bin (and .md) too, so
+	// the first one with the header counts.
+	const mdEntries = zip.files.filter((e) => /\.(md|gen|smd|bin)$/i.test(e.name) && e.size <= MAX_MD_ROM_SIZE).sort((a, b) => b.size - a.size);
+	for (const e of mdEntries) {
+		const rom = await zip.read(e, browserInflate);
+		const header = parseMDHeader(rom, e.name);
+		if (header) return mdGame(rom, header, baseName(e.name), `${baseName(e.name)} from ${file.name}`);
+	}
+
 	if (findBios(REQUIRED_BIOS, zipCandidates(zip, file.name)).size > 0 && zip.files.length < 40) {
 		throw new Rejected(`${file.name} looks like the Neo Geo BIOS. Drop a game first; the BIOS goes in the second box.`);
 	}
@@ -104,7 +118,7 @@ async function identify(file: File): Promise<Game> {
 				`of its files: ${names}. It needs a complete, non-merged set (a clone set must also hold its parent's files).`,
 		);
 	}
-	throw new Rejected(`${file.name} is not a Neo Geo game GnGeo knows, and holds no Game Boy or SNES ROM.`);
+	throw new Rejected(`${file.name} is not a Neo Geo game GnGeo knows, and holds no Game Boy, SNES or Mega Drive ROM.`);
 }
 
 function gbGame(rom: Uint8Array, header: GBHeader, name: string, from: string): Game {
@@ -122,6 +136,14 @@ function snesGame(rom: Uint8Array, header: SNESHeader, name: string, from: strin
 	let safe = safeFileName(name, 'game.sfc');
 	if (safe.toLowerCase() === 'config.txt') safe = 'game.sfc';
 	return { kind: 'snes', rom, header, name: safe, from };
+}
+
+function mdGame(rom: Uint8Array, header: MDHeader, name: string, from: string): Game {
+	if (rom.length > MAX_MD_ROM_SIZE) throw new Rejected(`${name} is too large for a Mega Drive ROM.`);
+	if (header.unsupported) throw new Rejected(`${name} is a ${header.unsupported} game: only Mega Drive cartridges work.`);
+	let safe = safeFileName(name, 'game.md');
+	if (safe.toLowerCase() === 'config.txt') safe = 'game.md';
+	return { kind: 'md', rom, header, name: safe, from };
 }
 
 async function dropGame(file: File) {
@@ -213,6 +235,13 @@ function render() {
 		details.append(el('div', 'muted', `${game.from} · ${mb(game.rom.length)} · ${h.hiROM ? 'HiROM' : 'LoROM'} · ${saves}`));
 		if (h.pal) details.append(el('div', 'warn', 'A PAL (50 Hz) version: it runs at 60 Hz, about 20% fast. An NTSC version plays at the right speed.'));
 		$('file-name-note').textContent = `Saved as snes/${game.name}; snes/config.txt names it.`;
+	} else if (game.kind === 'md') {
+		const h = game.header;
+		$('game-system').textContent = 'Mega Drive game';
+		$('game-title').textContent = h.title || game.name;
+		details.append(el('div', 'muted', `${game.from} · ${mb(game.rom.length)} · ${h.pal ? 'PAL (50 Hz)' : 'NTSC (60 Hz)'}${h.saves ? ' · saves' : ''}`));
+		if (h.pal) details.append(el('div', 'muted', 'Runs at its right speed on a 60 Hz display too, a little less smoothly than a 60 Hz version.'));
+		$('file-name-note').textContent = `Saved as md/${game.name}; md/config.txt names it.`;
 	} else {
 		const d = game.driver;
 		$('game-system').textContent = 'Neo Geo game';
@@ -275,7 +304,7 @@ async function decodeAsset(el: Element): Promise<Uint8Array> {
 
 /** The embedded files: <script id="asset-<group>:<name>"> */
 async function loadAssets(): Promise<Assets> {
-	const groups: Record<string, FileSet> = { boot: {}, config: {}, data: {}, gb: {}, neogeo: {}, snes: {} };
+	const groups: Record<string, FileSet> = { boot: {}, config: {}, data: {}, gb: {}, neogeo: {}, snes: {}, md: {} };
 	for (const el of document.querySelectorAll('script[id^="asset-"]')) {
 		const [group, name] = el.id.slice(6).split(':');
 		groups[group][name] = await decodeAsset(el);
@@ -283,7 +312,7 @@ async function loadAssets(): Promise<Assets> {
 	return {
 		boot: groups.boot,
 		configTxt: groups.config['config.txt'],
-		kernels: { gb: groups.gb, neogeo: groups.neogeo, snes: groups.snes },
+		kernels: { gb: groups.gb, neogeo: groups.neogeo, snes: groups.snes, md: groups.md },
 		gngeoData: groups.data['gngeo_data.zip'],
 	};
 }
@@ -310,6 +339,11 @@ async function buildZip() {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
 			parts = packSNES(assets, { rom: game.rom, romName: name, border });
+			label = name;
+		} else if (game.kind === 'md') {
+			let name = safeFileName(typed, game.name);
+			if (name.toLowerCase() === 'config.txt') name = game.name;
+			parts = packMD(assets, { rom: game.rom, romName: name, border });
 			label = name;
 		} else {
 			const name = neoGeoFileName(typed, game.driver);

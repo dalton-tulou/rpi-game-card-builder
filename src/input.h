@@ -25,8 +25,8 @@ enum TInputButton
 	InputWest	= 1 << 6,
 	InputNorth	= 1 << 7,
 	InputStart	= 1 << 8,
-	InputSelect	= 1 << 9,	// Select / Minus / Back: coin on the Neo Geo
-	InputL		= 1 << 10,	// shoulder buttons (SNES)
+	InputSelect	= 1 << 9,	// Select / Minus / Back: coin on the Neo Geo, Mode on the Mega Drive
+	InputL		= 1 << 10,	// shoulder buttons (SNES; X and Z on the Mega Drive)
 	InputR		= 1 << 11,
 };
 

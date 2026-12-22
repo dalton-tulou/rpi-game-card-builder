@@ -30,6 +30,9 @@
 #elif CONFIG_SNES	// mixed at the output rate: the SNES's own 32 kHz
 #define AUDIO_RATE_HDMI		32000
 #define AUDIO_RATE_PWM		32000
+#elif CONFIG_MD		// the YM2612 is rendered at the output rate
+#define AUDIO_RATE_HDMI		48000
+#define AUDIO_RATE_PWM		44100
 #else
 #define AUDIO_RATE_HDMI		48000
 #define AUDIO_RATE_PWM		32000

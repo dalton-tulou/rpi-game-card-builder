@@ -25,14 +25,24 @@ export const BORDER_PERCENT = 6;
 
 const enc = new TextEncoder();
 
-function cmdline(border: boolean): Uint8Array {
-	return enc.encode(`logdev=ttyS1 loglevel=4 overscan=${border ? BORDER_PERCENT : 0}\n`);
+/** How the picture is drawn on composite video:
+ * border: shrunk to fit inside a CRT's visible area
+ * lines: every row as the same whole number of TV lines
+ * full: over the whole screen */
+export type Picture = 'border' | 'lines' | 'full';
+
+export interface TVOptions {
+	picture: Picture;
 }
 
-function addCommon(zip: ZipWriter, a: Assets, kernels: FileSet, border: boolean): void {
+function cmdline(tv: TVOptions): Uint8Array {
+	return enc.encode(`logdev=ttyS1 loglevel=4 overscan=${tv.picture === 'border' ? BORDER_PERCENT : 0} integer=${tv.picture === 'lines' ? 1 : 0}\n`);
+}
+
+function addCommon(zip: ZipWriter, a: Assets, kernels: FileSet, tv: TVOptions): void {
 	for (const [name, data] of Object.entries(a.boot)) zip.add(name, data);
 	zip.add('config.txt', a.configTxt);
-	zip.add('cmdline.txt', cmdline(border));
+	zip.add('cmdline.txt', cmdline(tv));
 	for (const [name, data] of Object.entries(kernels)) zip.add(name, data);
 }
 
@@ -48,16 +58,15 @@ export function safeFileName(name: string, fallback: string): string {
 	return s === '' ? fallback : s;
 }
 
-export interface GBOptions {
+export interface GBOptions extends TVOptions {
 	rom: Uint8Array;
 	romName: string;
 	system: GBSystem;
-	border: boolean;
 }
 
 export function packGB(a: Assets, o: GBOptions): Uint8Array[] {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.gb, o.border);
+	addCommon(zip, a, a.kernels.gb, o);
 	const config =
 		'# Game Boy settings, read at power-on (made by the Raspberry Pi Game Card Builder).\n' +
 		'# See README.md for the other settings (system sgb/gba, palette).\n\n' +
@@ -69,29 +78,27 @@ export function packGB(a: Assets, o: GBOptions): Uint8Array[] {
 	return zip.finish();
 }
 
-export interface SNESOptions {
+export interface SNESOptions extends TVOptions {
 	rom: Uint8Array;
 	romName: string;
-	border: boolean;
 }
 
 export function packSNES(a: Assets, o: SNESOptions): Uint8Array[] {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.snes, o.border);
+	addCommon(zip, a, a.kernels.snes, o);
 	zip.add('snes/config.txt', enc.encode(`# The game in this folder (made by the Raspberry Pi Game Card Builder)\nrom = ${o.romName}\n`));
 	zip.add(`snes/${o.romName}`, o.rom);
 	return zip.finish();
 }
 
-export interface MDOptions {
+export interface MDOptions extends TVOptions {
 	rom: Uint8Array;
 	romName: string;
-	border: boolean;
 }
 
 export function packMD(a: Assets, o: MDOptions): Uint8Array[] {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.md, o.border);
+	addCommon(zip, a, a.kernels.md, o);
 	const config =
 		'# Mega Drive settings, read at power-on (made by the Raspberry Pi Game Card Builder).\n' +
 		'# pad: 6 or 3 buttons; set 3 if an older game misreads the controls.\n\n' +
@@ -112,18 +119,17 @@ export function neoGeoFileName(name: string, driver: Driver): string {
 	return s;
 }
 
-export interface NeoGeoOptions {
+export interface NeoGeoOptions extends TVOptions {
 	game: ZipReader;
 	gameName: string;
 	bios: Map<BiosFile, Uint8Array>;
-	border: boolean;
 	/** Called with the fraction done while the game is repacked */
 	progress?: (done: number) => void;
 }
 
 export async function packNeoGeo(a: Assets, o: NeoGeoOptions, inflate: Inflate): Promise<Uint8Array[]> {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.neogeo, o.border);
+	addCommon(zip, a, a.kernels.neogeo, o);
 	zip.add('neogeo/config.txt', enc.encode(`# The game in this folder (made by the Raspberry Pi Game Card Builder)\ngame = ${o.gameName}\n`));
 	zip.add('neogeo/gngeo_data.zip', await repackStored(new ZipReader(a.gngeoData), inflate));
 

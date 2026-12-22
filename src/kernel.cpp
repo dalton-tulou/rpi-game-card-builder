@@ -77,7 +77,9 @@ boolean CKernel::Initialize (void)
 
 	m_nStage = StageVideo;
 	// cmdline.txt: overscan=<percent> (composite only, default 6)
-	if (!m_Video.Initialize (m_Options.GetAppOptionDecimal ("overscan", 6)))
+	// integer=1: whole TV lines per row of the picture instead (composite only)
+	if (!m_Video.Initialize (m_Options.GetAppOptionDecimal ("overscan", 6),
+				 m_Options.GetAppOptionDecimal ("integer", 0) == 1))
 	{
 		return FALSE;
 	}

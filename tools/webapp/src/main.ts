@@ -4,7 +4,7 @@ import { type BiosFile, type Candidate, extraBios, fileCandidate, findBios, read
 import { detectDriver, type Driver, isBiosRegion } from './drivers.ts';
 import { type GBHeader, MAX_ROM_SIZE, parseGBHeader } from './gb.ts';
 import { MAX_MD_ROM_SIZE, type MDHeader, parseMDHeader } from './md.ts';
-import { type Assets, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, safeFileName } from './pack.ts';
+import { type Assets, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName } from './pack.ts';
 import { MAX_SNES_ROM_SIZE, parseSNESHeader, type SNESHeader } from './snes.ts';
 import { baseName, browserInflate, isZip, ZipError, ZipReader } from './zip.ts';
 
@@ -322,7 +322,7 @@ async function buildZip() {
 	busy = true;
 	updateBuild();
 	show('after', false);
-	const border = $<HTMLInputElement>('border').checked;
+	const picture = document.querySelector<HTMLInputElement>('input[name=picture]:checked')?.value as Picture;
 	const typed = $<HTMLInputElement>('file-name').value;
 	try {
 		status('Preparing…');
@@ -333,17 +333,17 @@ async function buildZip() {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
 			const system = document.querySelector<HTMLInputElement>('input[name=gb-system]:checked')?.value as GBSystem;
-			parts = packGB(assets, { rom: game.rom, romName: name, system, border });
+			parts = packGB(assets, { rom: game.rom, romName: name, system, picture });
 			label = name;
 		} else if (game.kind === 'snes') {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
-			parts = packSNES(assets, { rom: game.rom, romName: name, border });
+			parts = packSNES(assets, { rom: game.rom, romName: name, picture });
 			label = name;
 		} else if (game.kind === 'md') {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
-			parts = packMD(assets, { rom: game.rom, romName: name, border });
+			parts = packMD(assets, { rom: game.rom, romName: name, picture });
 			label = name;
 		} else {
 			const name = neoGeoFileName(typed, game.driver);
@@ -352,7 +352,7 @@ async function buildZip() {
 			const bios = await readBios(found, browserInflate);
 			parts = await packNeoGeo(
 				assets,
-				{ game: game.zip, gameName: name, bios, border, progress: (f) => status(`Repacking the game… ${Math.floor(f * 100)}%`) },
+				{ game: game.zip, gameName: name, bios, picture, progress: (f) => status(`Repacking the game… ${Math.floor(f * 100)}%`) },
 				browserInflate,
 			);
 			label = name;

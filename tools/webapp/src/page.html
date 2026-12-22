@@ -54,7 +54,6 @@ ul.files code { font-size: 13px; }
 .choice small { display: block; color: var(--muted); margin-left: 22px; }
 .option { margin-top: 16px; }
 .option:first-child { margin-top: 0; }
-.check { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
 input[type=text] {
 	width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
 	background: var(--bg); color: var(--text); font: 14px ui-monospace, Menlo, monospace;
@@ -114,9 +113,15 @@ footer { margin-top: 28px; }
 		</div>
 		<div class="option">
 			<h2>Television</h2>
-			<label class="check"><input type="checkbox" id="border" checked>
-				<span>CRT border: shrink the picture a little so it fits inside an old TV's visible area
-				<span class="muted">(composite video only; HDMI is not affected)</span></span></label>
+			<p class="muted">How the picture is drawn on composite video; HDMI is not affected.</p>
+			<div class="choice">
+				<label><input type="radio" name="picture" value="border" checked> CRT border
+					<small>Shrunk a little to fit inside an old TV's visible area</small></label>
+				<label><input type="radio" name="picture" value="lines"> Even lines
+					<small>Every row equally tall, one or two whole TV lines. Game Boy games get a small picture on NTSC</small></label>
+				<label><input type="radio" name="picture" value="full"> Full screen
+					<small>As large as possible; a CRT hides the edges</small></label>
+			</div>
 		</div>
 	</section>
 

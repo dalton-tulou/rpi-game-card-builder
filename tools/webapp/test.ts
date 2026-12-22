@@ -134,14 +134,14 @@ async function main() {
 
 	// Game Boy card
 	const gbZip = join(out, 'sdcard-gb.zip');
-	writeFileSync(gbZip, concat(packGB(assets, { rom, romName: 'test rom.gb', system: 'cgb', border: true })));
+	writeFileSync(gbZip, concat(packGB(assets, { rom, romName: 'test rom.gb', system: 'cgb', picture: 'lines' })));
 	check('Game Boy card zip passes unzip -t', unzipTest(gbZip));
 	const gbr = new ZipReader(readFileSync(gbZip));
 	check('card has the firmware and every kernel', ['bootcode.bin', 'start.elf', 'fixup.dat', 'start4.elf', 'fixup4.dat', 'armstub7-rpi4.bin', 'kernel.img', 'kernel7.img', 'kernel7l.img', 'cmdline.txt'].every((n) => gbr.entries.some((e) => e.name === n)));
 	const gbCfg = new TextDecoder().decode(await gbr.read(gbr.entries.find((e) => e.name === 'gb/config.txt')!, inflate));
 	check('gb/config.txt', /^rom = test rom\.gb$/m.test(gbCfg) && /^system = cgb$/m.test(gbCfg));
 	const cmd = new TextDecoder().decode(await gbr.read(gbr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
-	check('cmdline.txt with border', cmd.includes('overscan=6'));
+	check('cmdline.txt with even lines', cmd.includes('overscan=0 integer=1\n'));
 
 	// SNES header
 	const lo = parseSNESHeader(snesRom({ sram: 1 }), 'x.bin');
@@ -157,12 +157,14 @@ async function main() {
 
 	// SNES card
 	const snesZip = join(out, 'sdcard-snes.zip');
-	writeFileSync(snesZip, concat(packSNES(assets, { rom: snesRom(), romName: 'test game.sfc', border: true })));
+	writeFileSync(snesZip, concat(packSNES(assets, { rom: snesRom(), romName: 'test game.sfc', picture: 'border' })));
 	check('SNES card zip passes unzip -t', unzipTest(snesZip));
 	const sr = new ZipReader(readFileSync(snesZip));
 	const sk = await sr.read(sr.entries.find((e) => e.name === 'kernel.img')!, inflate);
 	check('SNES card has the SNES kernel', Buffer.from(sk).includes('Snes9x 2002'));
 	const sCfg = new TextDecoder().decode(await sr.read(sr.entries.find((e) => e.name === 'snes/config.txt')!, inflate));
+	const scmd = new TextDecoder().decode(await sr.read(sr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
+	check('cmdline.txt with border', scmd.includes('overscan=6 integer=0\n'));
 	check('snes/config.txt', /^rom = test game\.sfc$/m.test(sCfg) && sr.entries.some((e) => e.name === 'snes/test game.sfc'));
 
 	// Mega Drive header
@@ -179,7 +181,7 @@ async function main() {
 
 	// Mega Drive card
 	const mdZip = join(out, 'sdcard-md.zip');
-	writeFileSync(mdZip, concat(packMD(assets, { rom: mdRom(), romName: 'test game.md', border: true })));
+	writeFileSync(mdZip, concat(packMD(assets, { rom: mdRom(), romName: 'test game.md', picture: 'border' })));
 	check('Mega Drive card zip passes unzip -t', unzipTest(mdZip));
 	const mr = new ZipReader(readFileSync(mdZip));
 	const mk = await mr.read(mr.entries.find((e) => e.name === 'kernel.img')!, inflate);
@@ -237,7 +239,7 @@ async function main() {
 	const name = neoGeoFileName(gamePath.replace(/^.*\//, ''), det.driver!);
 	let last = 0;
 	const neoZip = join(out, 'sdcard-neogeo.zip');
-	writeFileSync(neoZip, concat(await packNeoGeo(assets, { game: dgame, gameName: name, bios, border: false, progress: (f) => (last = f) }, inflate)));
+	writeFileSync(neoZip, concat(await packNeoGeo(assets, { game: dgame, gameName: name, bios, picture: 'full', progress: (f) => (last = f) }, inflate)));
 	check('progress reaches 100%', last === 1);
 	check('Neo Geo card zip passes unzip -t', unzipTest(neoZip));
 	const nr = new ZipReader(readFileSync(neoZip));
@@ -256,7 +258,7 @@ async function main() {
 	check('every Neo Geo zip is stored', nb.files.every((e) => e.method === 0));
 	check('neogeo.zip names', ['000-lo.lo', 'sfix.sfix', 'sp-s2.sp1'].every((n) => nb.find(n)));
 	const ncmd = new TextDecoder().decode(await nr.read(nr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
-	check('cmdline.txt without border', ncmd.includes('overscan=0'));
+	check('cmdline.txt with full screen', ncmd.includes('overscan=0 integer=0\n'));
 
 	console.log(failures === 0 ? 'all passed' : `${failures} failed`);
 	process.exit(failures === 0 ? 0 : 1);

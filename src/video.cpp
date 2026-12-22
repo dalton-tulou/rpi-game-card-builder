@@ -41,17 +41,36 @@ static unsigned RoundEven (unsigned nNum, unsigned nDenom)
 	return (2 * nNum + nDenom) / (2 * nDenom) & ~1u;
 }
 
-boolean CVideo::Initialize (unsigned nOverscan)
+unsigned CVideo::GetIntegerHeight (unsigned nLines)
+{
+	// 480 (NTSC) or 576 (PAL) lines are two interlaced fields, each of which
+	// the TV draws from top to bottom. A row must cover the same number of
+	// lines in both, so whole pairs. The progressive modes (sdtv_mode=16 and
+	// 18) have 240 or 288 lines and one field.
+	unsigned nFields = nLines > 300 ? 2 : 1;
+
+	// Two lines per field if they fit, else one
+	unsigned nScale = 2 * nFields;
+	if (SCREEN_HEIGHT * nScale > nLines)
+	{
+		nScale = nFields;
+	}
+	return nLines / nScale;
+}
+
+boolean CVideo::Initialize (unsigned nOverscan, boolean bInteger)
 {
 	m_bHDMI = DetectHDMI ();
+
+	CBcmPropertyTags Tags;
+	TPropertyTagDisplayDimensions Dimensions;
+	boolean bDimensions =    Tags.GetTag (PROPTAG_GET_DISPLAY_DIMENSIONS, &Dimensions, sizeof Dimensions)
+			      && Dimensions.nWidth != 0 && Dimensions.nHeight != 0;
 
 	unsigned nAspectW = 4, nAspectH = 3;	// composite: sdtv_aspect=1
 	if (m_bHDMI)
 	{
-		CBcmPropertyTags Tags;
-		TPropertyTagDisplayDimensions Dimensions;
-		if (   Tags.GetTag (PROPTAG_GET_DISPLAY_DIMENSIONS, &Dimensions, sizeof Dimensions)
-		    && Dimensions.nWidth != 0 && Dimensions.nHeight != 0)
+		if (bDimensions)
 		{
 			nAspectW = Dimensions.nWidth;
 			nAspectH = Dimensions.nHeight;
@@ -66,13 +85,20 @@ boolean CVideo::Initialize (unsigned nOverscan)
 	if (m_bHDMI)
 	{
 		nOverscan = 0;
+		bInteger = FALSE;
+	}
+	if (bInteger)
+	{
+		nOverscan = 0;		// the border is what is left over
 	}
 	if (nOverscan > 20)
 	{
 		nOverscan = 20;
 	}
 	unsigned nPercent = 100 - 2 * nOverscan;
-	m_nHeight = RoundEven (SCREEN_HEIGHT * 100, nPercent);
+	unsigned nLines = bDimensions ? Dimensions.nHeight : 480;	// NTSC
+	m_nHeight = bInteger ? GetIntegerHeight (nLines)
+			     : RoundEven (SCREEN_HEIGHT * 100, nPercent);
 	if (m_nHeight < SCREEN_HEIGHT)
 	{
 		m_nHeight = SCREEN_HEIGHT;
@@ -110,6 +136,11 @@ boolean CVideo::Initialize (unsigned nOverscan)
 	CLogger::Get ()->Write (FromVideo, LogNotice, "%s out, framebuffer %ux%u, pitch %u, border %u%%",
 				m_bHDMI ? "HDMI" : "Composite", m_pFrameBuffer->GetWidth (), m_pFrameBuffer->GetHeight (),
 				m_pFrameBuffer->GetPitch (), nOverscan);
+	if (bInteger)
+	{
+		CLogger::Get ()->Write (FromVideo, nLines % m_nHeight == 0 ? LogNotice : LogWarning,
+					"Integer scaling: %u TV lines / %u rows", nLines, m_nHeight);
+	}
 	return TRUE;
 }
 

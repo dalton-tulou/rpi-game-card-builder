@@ -44,7 +44,7 @@ leaves the computer.
 - The file name on the card can be changed; the page writes it into
   `gb/config.txt`, `neogeo/config.txt`, `snes/config.txt` or `md/config.txt`.
 - The picture on composite video (CRT border, even lines or full screen)
-  sets `overscan=` and `integer=` in `cmdline.txt`.
+  sets `border=` and `integer=` in `cmdline.txt`.
 
 Extract the zip onto the card's top level and let it replace what is there.
 Saves and button setups are not in the zip, so they survive. The page
@@ -189,13 +189,13 @@ per-frame times for each part of the main loop every 5 s.
   `config.txt` (`enable_tvout=1`).
 - **CRT border:** on composite the picture is drawn smaller, with a black
   border of 6 % of its size on each side, so the TV's bezel does not hide
-  its edges. Set `overscan=N` (0 to 20, percent per side) in `cmdline.txt`
+  its edges. Set `border=N` (0 to 20, percent per side) in `cmdline.txt`
   to change it; HDMI always shows the whole picture.
 - **Integer scaling:** normally the picture is scaled to fit the border, so
   on composite some of its rows get more TV lines than others. With
   `integer=1` in `cmdline.txt` every row gets the same whole number of
   lines, one or two per field, and the width follows in proportion. The
-  border is then what is left over, so `overscan` is ignored. On NTSC all
+  border is then what is left over, so `border` is ignored. On NTSC all
   systems get one line per row: the 224-row ones fill 93 % of the height,
   as the real consoles do, but the Game Boy only 60 %. On PAL the 224-row
   ones fill 78 %, and the Game Boy gets two lines and fills the height, so

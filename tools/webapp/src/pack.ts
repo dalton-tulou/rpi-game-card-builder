@@ -20,7 +20,7 @@ export interface Assets {
 
 export type GBSystem = 'dmg' | 'cgb';
 
-/** Overscan border percentage the kernel gets in cmdline.txt */
+/** Border percentage the kernel gets in cmdline.txt */
 export const BORDER_PERCENT = 6;
 
 const enc = new TextEncoder();
@@ -36,7 +36,7 @@ export interface TVOptions {
 }
 
 function cmdline(tv: TVOptions): Uint8Array {
-	return enc.encode(`logdev=ttyS1 loglevel=4 overscan=${tv.picture === 'border' ? BORDER_PERCENT : 0} integer=${tv.picture === 'lines' ? 1 : 0}\n`);
+	return enc.encode(`logdev=ttyS1 loglevel=4 border=${tv.picture === 'border' ? BORDER_PERCENT : 0} integer=${tv.picture === 'lines' ? 1 : 0}\n`);
 }
 
 function addCommon(zip: ZipWriter, a: Assets, kernels: FileSet, tv: TVOptions): void {

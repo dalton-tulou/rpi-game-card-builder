@@ -58,7 +58,7 @@ unsigned CVideo::GetIntegerHeight (unsigned nLines)
 	return nLines / nScale;
 }
 
-boolean CVideo::Initialize (unsigned nOverscan, boolean bInteger)
+boolean CVideo::Initialize (unsigned nBorder, boolean bInteger)
 {
 	m_bHDMI = DetectHDMI ();
 
@@ -84,18 +84,18 @@ boolean CVideo::Initialize (unsigned nOverscan, boolean bInteger)
 	// The picture plus the border makes 100 %
 	if (m_bHDMI)
 	{
-		nOverscan = 0;
+		nBorder = 0;
 		bInteger = FALSE;
 	}
 	if (bInteger)
 	{
-		nOverscan = 0;		// the border is what is left over
+		nBorder = 0;		// the border is what is left over
 	}
-	if (nOverscan > 20)
+	if (nBorder > 20)
 	{
-		nOverscan = 20;
+		nBorder = 20;
 	}
-	unsigned nPercent = 100 - 2 * nOverscan;
+	unsigned nPercent = 100 - 2 * nBorder;
 	unsigned nLines = bDimensions ? Dimensions.nHeight : 480;	// NTSC
 	m_nHeight = bInteger ? GetIntegerHeight (nLines)
 			     : RoundEven (SCREEN_HEIGHT * 100, nPercent);
@@ -135,7 +135,7 @@ boolean CVideo::Initialize (unsigned nOverscan, boolean bInteger)
 
 	CLogger::Get ()->Write (FromVideo, LogNotice, "%s out, framebuffer %ux%u, pitch %u, border %u%%",
 				m_bHDMI ? "HDMI" : "Composite", m_pFrameBuffer->GetWidth (), m_pFrameBuffer->GetHeight (),
-				m_pFrameBuffer->GetPitch (), nOverscan);
+				m_pFrameBuffer->GetPitch (), nBorder);
 	if (bInteger)
 	{
 		CLogger::Get ()->Write (FromVideo, nLines % m_nHeight == 0 ? LogNotice : LogWarning,

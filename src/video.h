@@ -19,7 +19,7 @@
 //         256x144 for the Game Boy (exactly 5x), 398x224 for the Neo Geo
 //         352x224 for the SNES and 440x224 for the Mega Drive
 //   composite: 4:3 (sdtv_aspect=1), never narrower than the emulated
-//         screen, plus a black border of nOverscan percent of the picture
+//         screen, plus a black border of nBorder percent of the picture
 //         size on each side, so a CRT's bezel does not hide the edges.
 //         With integer scaling the framebuffer's height divides the TV's
 //         lines evenly instead: 240 for NTSC, so every row of the picture
@@ -63,12 +63,12 @@ public:
 	CVideo (void);
 	~CVideo (void);
 
-	// nOverscan: border on composite out, percent of the picture on each
+	// nBorder: border on composite out, percent of the picture on each
 	// side (0 to 20); HDMI shows the whole picture
 	// bInteger: on composite out, draw every row of the picture as the same
 	// whole number of TV lines, one or two. The border is what is left
-	// over, so nOverscan is ignored
-	boolean Initialize (unsigned nOverscan, boolean bInteger);
+	// over, so nBorder is ignored
+	boolean Initialize (unsigned nBorder, boolean bInteger);
 
 	// TRUE if the firmware drives an HDMI display (FALSE: composite out).
 	// Valid after Initialize().

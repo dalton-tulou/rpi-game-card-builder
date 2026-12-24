@@ -141,7 +141,7 @@ async function main() {
 	const gbCfg = new TextDecoder().decode(await gbr.read(gbr.entries.find((e) => e.name === 'gb/config.txt')!, inflate));
 	check('gb/config.txt', /^rom = test rom\.gb$/m.test(gbCfg) && /^system = cgb$/m.test(gbCfg));
 	const cmd = new TextDecoder().decode(await gbr.read(gbr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
-	check('cmdline.txt with even lines', cmd.includes('overscan=0 integer=1\n'));
+	check('cmdline.txt with even lines', cmd.includes('border=0 integer=1\n'));
 
 	// SNES header
 	const lo = parseSNESHeader(snesRom({ sram: 1 }), 'x.bin');
@@ -164,7 +164,7 @@ async function main() {
 	check('SNES card has the SNES kernel', Buffer.from(sk).includes('Snes9x 2002'));
 	const sCfg = new TextDecoder().decode(await sr.read(sr.entries.find((e) => e.name === 'snes/config.txt')!, inflate));
 	const scmd = new TextDecoder().decode(await sr.read(sr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
-	check('cmdline.txt with border', scmd.includes('overscan=6 integer=0\n'));
+	check('cmdline.txt with border', scmd.includes('border=6 integer=0\n'));
 	check('snes/config.txt', /^rom = test game\.sfc$/m.test(sCfg) && sr.entries.some((e) => e.name === 'snes/test game.sfc'));
 
 	// Mega Drive header
@@ -258,7 +258,7 @@ async function main() {
 	check('every Neo Geo zip is stored', nb.files.every((e) => e.method === 0));
 	check('neogeo.zip names', ['000-lo.lo', 'sfix.sfix', 'sp-s2.sp1'].every((n) => nb.find(n)));
 	const ncmd = new TextDecoder().decode(await nr.read(nr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
-	check('cmdline.txt with full screen', ncmd.includes('overscan=0 integer=0\n'));
+	check('cmdline.txt with full screen', ncmd.includes('border=0 integer=0\n'));
 
 	console.log(failures === 0 ? 'all passed' : `${failures} failed`);
 	process.exit(failures === 0 ? 0 : 1);

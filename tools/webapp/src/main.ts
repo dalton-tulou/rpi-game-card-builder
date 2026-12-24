@@ -5,7 +5,7 @@ import { detectDriver, type Driver, isBiosRegion } from './drivers.ts';
 import { type GBHeader, MAX_ROM_SIZE, parseGBHeader } from './gb.ts';
 import { MAX_MD_ROM_SIZE, type MDHeader, parseMDHeader } from './md.ts';
 import { type Assets, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName, type TVOptions, type Width } from './pack.ts';
-import { maxPixelWidth } from './screen.ts';
+import { maxPixelWidth, onTV, screenLayout, type TVMode } from './screen.ts';
 import { MAX_SNES_ROM_SIZE, parseSNESHeader, type SNESHeader } from './snes.ts';
 import { baseName, browserInflate, isZip, ZipError, ZipReader } from './zip.ts';
 
@@ -226,7 +226,7 @@ function render() {
 		if (!field.checkValidity()) field.value = '2';
 		$('pixel-max').textContent = String(max);
 	}
-	updateSummary();
+	updatePreview();
 	if (!game) return;
 
 	const details = $('game-details');
@@ -351,10 +351,12 @@ function tvOptions(): TVOptions {
 	};
 }
 
-/** The section's summary: what is chosen, for when it is closed */
-function updateSummary() {
+/** The section's summary, and the preview: the whole 4:3 screen (400 x 300 units), the picture in it,
+ * and a circle in the game next to a perfect one of the same height */
+function updatePreview() {
 	const tv = tvOptions();
 	const invalid = invalidTVField();
+	// What is chosen, for when the section is closed
 	const chosen = (name: string) => document.querySelector(`input[name=${name}]:checked`)?.nextSibling?.textContent?.trim();
 	$('tv-summary').textContent = invalid
 		? `Check the ${invalid}`
@@ -362,6 +364,26 @@ function updateSummary() {
 			? `${chosen('picture')}, ${tv.border} % border`
 			: `${chosen('picture')}, ${chosen('width')?.toLowerCase()}${tv.width === 'exact' ? ` (${tv.pixelWidth})` : ' width'}, ${chosen('signal')}`;
 	$('tv-summary').className = invalid ? 'warn' : 'muted';
+	if (!game || invalid) return;
+	const l = screenLayout(game.kind, tv);
+	const seen = onTV(l, $<HTMLSelectElement>('tv-mode').value as TVMode);
+	const set = (id: string, attrs: Record<string, number>) => {
+		for (const [k, v] of Object.entries(attrs)) $(id).setAttribute(k, v.toFixed(2));
+	};
+	const w = 400 * l.width;
+	const h = 300 * seen.height;
+	const r = 0.36 * Math.min(h, 300);
+	const signal = 300 * seen.signalHeight;
+	set('preview-signal', { y: (300 - signal) / 2, height: signal });
+	set('preview-picture', { x: (400 - w) / 2, y: (300 - h) / 2, width: w, height: h });
+	set('preview-circle', { rx: r * seen.stretch, ry: r });
+	set('preview-reference', { r });
+
+	const percent = (x: number) => `${Math.round(100 * x)} %`;
+	const off = Math.round(100 * seen.stretch) - 100;
+	const shape = off === 0 ? 'Circles in the game are round' : `Circles in the game are ${Math.abs(off)} % too ${off < 0 ? 'narrow' : 'wide'}`;
+	const cut = seen.cut > 0 ? `${percent(seen.cut / 2)} of the picture is cut off at the top, and as much at the bottom. ` : '';
+	$('preview-text').textContent = `The picture fills ${percent(l.width)} of the screen's width and ${percent(Math.min(seen.height, 1))} of its height. ${cut}${shape}.`;
 }
 
 async function buildZip() {
@@ -454,9 +476,10 @@ dropZone('game-drop', 'game-input', (files) => void dropGame(files[0]));
 dropZone('bios-drop', 'bios-input', (files) => void dropBios(files));
 $('build').addEventListener('click', () => void buildZip());
 $('file-name').addEventListener('input', updateBuild);
+$('tv-mode').addEventListener('change', updatePreview);
 for (const id of ['border-size', 'pixel-width']) {
 	$(id).addEventListener('input', () => {
-		updateSummary();
+		updatePreview();
 		updateBuild();
 	});
 }
@@ -465,7 +488,7 @@ function pictureChanged() {
 	show('width-option', checked('picture') === 'lines');
 	show('signal-option', checked('picture') === 'lines');
 	show('pixel-option', checked('picture') === 'lines' && checked('width') === 'exact');
-	updateSummary();
+	updatePreview();
 	updateBuild();
 }
 for (const r of document.querySelectorAll('input[name=picture], input[name=width], input[name=signal]')) r.addEventListener('change', pictureChanged);

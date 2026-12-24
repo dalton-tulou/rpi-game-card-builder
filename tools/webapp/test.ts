@@ -13,8 +13,8 @@ import { fileCandidate, findBios, readBios, REQUIRED_BIOS, zipCandidates } from 
 import { detectDriver, type Driver, parseDrv } from './src/drivers.ts';
 import { parseGBHeader } from './src/gb.ts';
 import { parseMDHeader } from './src/md.ts';
-import { type Assets, concat, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, safeFileName } from './src/pack.ts';
-import { maxPixelWidth, type System } from './src/screen.ts';
+import { type Assets, concat, type Picture, type Width, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, safeFileName } from './src/pack.ts';
+import { maxPixelWidth, onTV, screenLayout, type System } from './src/screen.ts';
 import { parseSNESHeader } from './src/snes.ts';
 import { crc32, type Inflate, ZipReader } from './src/zip.ts';
 
@@ -203,8 +203,31 @@ async function main() {
 	check('cmdline.txt with exact lines, narrow', mcmd.includes('border=0 integer=1 width=75\n'));
 	check('md/config.txt', /^rom = test game\.md$/m.test(mCfg) && mr.entries.some((e) => e.name === 'md/test game.md'));
 
+	// The preview's geometry: framebuffer sizes that src/video.cpp gives
+	const fb = (system: System, picture: Picture, border: number, width: Width, pixelWidth = 2) => {
+		const l = screenLayout(system, { picture, border, width, pixelWidth, progressive: false });
+		return `${l.fbWidth}x${l.fbHeight}`;
+	};
 	const systems: System[] = ['gb', 'neogeo', 'snes', 'md'];
+	const sizes = (picture: Picture, border: number, width: Width) => systems.map((s) => fb(s, picture, border, width)).join(' ');
+	check('preview: resize to fit', sizes('border', 6, 'proportional') === '224x164 344x254 296x254 376x254', sizes('border', 6, 'proportional'));
+	check('preview: border 0', sizes('border', 0, 'proportional') === '192x144 304x224 264x224 328x224', sizes('border', 0, 'proportional'));
+	check('preview: proportional width', sizes('lines', 6, 'proportional') === '320x240 320x240 280x240 352x240', sizes('lines', 6, 'proportional'));
+	check('preview: narrow', sizes('lines', 6, 'narrow') === '424x240 424x240 376x240 464x240', sizes('lines', 6, 'narrow'));
+	check('preview: wide', sizes('lines', 6, 'wide') === '240x240 304x240 256x240 320x240', sizes('lines', 6, 'wide'));
+	check('preview: exact pixels', sizes('lines', 6, 'exact') === '360x240 360x240 360x240 360x240', sizes('lines', 6, 'exact'));
+
+	check('preview: Game Boy pixels 1, 3 and 4 wide', [1, 3, 4].map((n) => fb('gb', 'lines', 6, 'exact', n)).join(' ') === '720x240 240x240 180x240');
 	check('widest pixels', systems.map(maxPixelWidth).join(' ') === '4 2 2 2');
+
+	const seen = (system: System, width: Width, mode: 'normal' | 'compress' | 'expand') => {
+		const t = onTV(screenLayout(system, { picture: 'lines', border: 6, width, pixelWidth: 2, progressive: false }), mode);
+		return [t.height, t.stretch, t.cut].map((x) => x.toFixed(2)).join(' ');
+	};
+	check('TV mode normal', seen('gb', 'proportional', 'normal') === '0.60 1.00 0.00');
+	check('TV mode compressed: narrow is right', seen('gb', 'narrow', 'compress') === '0.45 1.01 0.00', seen('gb', 'narrow', 'compress'));
+	check('TV mode expanded: wide is right', seen('gb', 'wide', 'expand') === '0.80 1.00 0.00', seen('gb', 'wide', 'expand'));
+	check('TV mode expanded: 224 rows are cut to 180', seen('snes', 'proportional', 'expand') === '1.24 0.75 0.20', seen('snes', 'proportional', 'expand'));
 
 	// Driver list
 	const dz = new ZipReader(gngeoData);

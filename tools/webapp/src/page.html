@@ -53,6 +53,25 @@ ul.files code { font-size: 13px; }
 .choice label:has(input:disabled) { opacity: .5; cursor: not-allowed; }
 .choice small { display: block; color: var(--muted); margin-left: 22px; }
 .option { margin-top: 16px; }
+/* The preview is a TV screen: the same colours in light and dark mode */
+#preview { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin: 10px 0 14px; }
+#preview svg { flex: 0 1 320px; min-width: 0; width: 320px; max-width: 100%; height: auto; border-radius: 6px; }
+#preview figcaption { flex: 1 1 200px; }
+#preview ul { list-style: none; margin: 8px 0 0; padding: 0; }
+#preview li { position: relative; padding-left: 28px; }
+#preview p { margin: 6px 0 0; }
+#preview select { font: inherit; max-width: 100%; }
+#preview .screen { fill: #000; }
+#preview .signal { fill: #2b2b2b; }
+#preview .picture { fill: #3b5b8c; }
+#preview .circle { fill: none; stroke: #ffd24a; stroke-width: 4; }
+#preview .reference { fill: none; stroke: #fff; stroke-width: 1.5; stroke-dasharray: 5 4; }
+#preview .key { position: absolute; left: 0; top: .35em; width: 18px; height: 12px; border-radius: 2px; box-sizing: border-box; }
+#preview .key.screen { background: #000; border: 1px solid var(--line); }
+#preview .key.signal { background: #2b2b2b; border: 1px solid var(--line); }
+#preview .key.picture { background: #3b5b8c; }
+#preview .key.circle { background: #ffd24a; height: 4px; top: .7em; }
+#preview .key.reference { height: 0; top: .8em; border-top: 2px dashed currentColor; border-radius: 0; }
 .option:first-child { margin-top: 0; }
 summary { cursor: pointer; }
 summary h2 { display: inline; }
@@ -121,6 +140,32 @@ footer { margin-top: 28px; }
 			<summary><h2>Analog video options</h2> <span class="muted" id="tv-summary"></span></summary>
 			<div class="option">
 				<p class="muted">How the picture is drawn on a TV; HDMI is not affected.</p>
+				<figure id="preview">
+					<svg viewBox="0 0 400 300" role="img" aria-labelledby="preview-text">
+						<rect class="screen" width="400" height="300"/>
+						<rect class="signal" id="preview-signal" width="400" height="300"/>
+						<rect class="picture" id="preview-picture"/>
+						<ellipse class="circle" id="preview-circle" cx="200" cy="150"/>
+						<circle class="reference" id="preview-reference" cx="200" cy="150"/>
+					</svg>
+					<figcaption class="muted">
+						<label for="tv-mode">The TV's picture mode</label>
+						<select id="tv-mode">
+							<option value="normal">4:3</option>
+							<option value="compress">Compress 16:9</option>
+							<option value="expand">Expand 4:3</option>
+						</select>
+						<p>Compress squeezes the height, Expand stretches it. Set on the TV itself (the names are those of Philips TVs); here it only changes the preview.</p>
+						<p id="preview-text"></p>
+						<ul>
+							<li><i class="key screen"></i> The 4:3 screen; a CRT hides a little at the edges</li>
+							<li><i class="key signal"></i> The video signal, which the TV mode compresses or expands</li>
+							<li><i class="key picture"></i> The game's picture</li>
+							<li><i class="key circle"></i> A circle in the game</li>
+							<li><i class="key reference"></i> A perfect circle, for reference</li>
+						</ul>
+					</figcaption>
+				</figure>
 				<div class="choice">
 					<label><input type="radio" name="picture" value="border" checked> Resize to fit
 						<small>As large as fits inside a border, which keeps the edges visible on an old TV. Border 0 fills the screen</small></label>

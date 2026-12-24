@@ -193,13 +193,22 @@ per-frame times for each part of the main loop every 5 s.
   to change it; HDMI always shows the whole picture.
 - **Integer scaling:** normally the picture is scaled to fit the border, so
   on composite some of its rows get more TV lines than others. With
-  `integer=1` in `cmdline.txt` every row gets the same whole number of
-  lines, one or two per field, and the width follows in proportion. The
-  border is then what is left over, so `border` is ignored. On NTSC all
-  systems get one line per row: the 224-row ones fill 93 % of the height,
-  as the real consoles do, but the Game Boy only 60 %. On PAL the 224-row
-  ones fill 78 %, and the Game Boy gets two lines and fills the height, so
-  a CRT hides its outermost rows.
+  `integer=1` in `cmdline.txt` every row is exactly one line, and the width
+  follows in proportion. The border is then what is left over, so `border`
+  is ignored: the 224-row systems fill 93 % of the height, as the real
+  consoles do, but the Game Boy only 60 %. `width=N` (50 to 200, default
+  100) then sets the width in percent of the right one. The picture never
+  gets wider than the screen: at `width=133` all but the Game Boy stop
+  there. The signal has 720 pixels per line, so at most widths some of the
+  game's pixels get one more than others. `width=Nx` gives each exactly N: 1
+  to 4 for the Game Boy, 1 or 2 for the others. `2x` is closest to the right
+  proportions: 98 % of the right width for the Mega Drive, 89 % for the Game
+  Boy and Neo Geo, 78 % for the SNES. `3x` on the Game Boy is the same as
+  `width=133`. The normal signal is interlaced (480i): the two fields are
+  half a line apart, so the picture may flicker a little. `sdtv_mode=16` in
+  `config.txt` gives 240p instead, where every field is drawn on the same
+  lines, as the real consoles do. Use it only with `integer=1`: the other
+  pictures have more than 240 rows, and would lose some.
 - **Sound:** the 3.5 mm headphone jack always, and HDMI as well when the
   display is on HDMI (`AUDIO=auto`). With HDMI in use both run at 48 kHz,
   else the jack runs at 32 kHz. `AUDIO=hdmi` or `AUDIO=pwm` picks only one.

@@ -21,9 +21,8 @@
 //   composite: 4:3 (sdtv_aspect=1), never narrower than the emulated
 //         screen, plus a black border of nBorder percent of the picture
 //         size on each side, so a CRT's bezel does not hide the edges.
-//         With integer scaling the framebuffer's height divides the TV's
-//         lines evenly instead: 240 for NTSC, so every row of the picture
-//         is one line of each field (the Game Boy too: two would not fit)
+//         With integer scaling the framebuffer is as high as the TV's
+//         field instead, 240 lines, so every row of the picture is one line
 // The SNES draws pixels 8:7 as wide as tall (SCREEN_PIXEL_W:H), so its
 // framebuffer is narrower by that and the GPU stretches it to the width
 // a SNES picture has on a TV. The Mega Drive's are 32:35, narrower than tall.
@@ -65,10 +64,14 @@ public:
 
 	// nBorder: border on composite out, percent of the picture on each
 	// side (0 to 20); HDMI shows the whole picture
-	// bInteger: on composite out, draw every row of the picture as the same
-	// whole number of TV lines, one or two. The border is what is left
-	// over, so nBorder is ignored
-	boolean Initialize (unsigned nBorder, boolean bInteger);
+	// bInteger: on composite out, draw every row of the picture as exactly
+	// one TV line. The border is what is left over, so nBorder is ignored
+	// nWidthPercent: with bInteger, the picture's width in percent of the
+	// one with the right proportions (50 to 200), at most the whole screen
+	// nPixelWidth: with bInteger, draw every pixel of the picture as exactly
+	// this many of the signal's 720 per line instead, at most as many as
+	// fit; 0 to use nWidthPercent
+	boolean Initialize (unsigned nBorder, boolean bInteger, unsigned nWidthPercent, unsigned nPixelWidth);
 
 	// TRUE if the firmware drives an HDMI display (FALSE: composite out).
 	// Valid after Initialize().
@@ -107,10 +110,6 @@ public:
 
 private:
 	static boolean DetectHDMI (void);
-
-	// The framebuffer height that makes every row of the picture a whole
-	// number of TV lines, on a composite display nLines high
-	static unsigned GetIntegerHeight (unsigned nLines);
 
 private:
 	void ClearBuffer (unsigned nBuffer);

@@ -41,24 +41,8 @@ static unsigned RoundEven (unsigned nNum, unsigned nDenom)
 	return (2 * nNum + nDenom) / (2 * nDenom) & ~1u;
 }
 
-unsigned CVideo::GetIntegerHeight (unsigned nLines)
-{
-	// 480 (NTSC) or 576 (PAL) lines are two interlaced fields, each of which
-	// the TV draws from top to bottom. A row must cover the same number of
-	// lines in both, so whole pairs. The progressive modes (sdtv_mode=16 and
-	// 18) have 240 or 288 lines and one field.
-	unsigned nFields = nLines > 300 ? 2 : 1;
-
-	// Two lines per field if they fit, else one
-	unsigned nScale = 2 * nFields;
-	if (SCREEN_HEIGHT * nScale > nLines)
-	{
-		nScale = nFields;
-	}
-	return nLines / nScale;
-}
-
-boolean CVideo::Initialize (unsigned nBorder, boolean bInteger)
+boolean CVideo::Initialize (unsigned nBorder, boolean bInteger, unsigned nWidthPercent,
+			     unsigned nPixelWidth)
 {
 	m_bHDMI = DetectHDMI ();
 
@@ -91,13 +75,20 @@ boolean CVideo::Initialize (unsigned nBorder, boolean bInteger)
 	{
 		nBorder = 0;		// the border is what is left over
 	}
+	boolean bExact = bInteger && nPixelWidth != 0;
+	if (!bInteger || nWidthPercent < 50 || nWidthPercent > 200)
+	{
+		nWidthPercent = 100;
+	}
 	if (nBorder > 20)
 	{
 		nBorder = 20;
 	}
 	unsigned nPercent = 100 - 2 * nBorder;
 	unsigned nLines = bDimensions ? Dimensions.nHeight : 480;	// NTSC
-	m_nHeight = bInteger ? GetIntegerHeight (nLines)
+	// Integer scaling: one framebuffer row per line of a field. The usual
+	// interlaced picture is two fields; the progressive modes have one.
+	m_nHeight = bInteger ? (nLines > 300 ? nLines / 2 : nLines)
 			     : RoundEven (SCREEN_HEIGHT * 100, nPercent);
 	if (m_nHeight < SCREEN_HEIGHT)
 	{
@@ -105,8 +96,19 @@ boolean CVideo::Initialize (unsigned nBorder, boolean bInteger)
 	}
 
 	// The display's aspect ratio in the emulated screen's pixels; never
-	// narrower than the picture and its border
-	m_nWidth = RoundEven (m_nHeight * nAspectW * SCREEN_PIXEL_H, nAspectH * SCREEN_PIXEL_W);
+	// narrower than the picture and its border. A narrower framebuffer makes
+	// the picture wider, as the GPU stretches it to the whole screen.
+	m_nWidth = RoundEven (m_nHeight * nAspectW * SCREEN_PIXEL_H * 100,
+			      nAspectH * SCREEN_PIXEL_W * nWidthPercent);
+	unsigned nColumns = bDimensions ? Dimensions.nWidth : 720;
+	if (bExact)
+	{
+		if (nPixelWidth > nColumns / SCREEN_WIDTH)
+		{
+			nPixelWidth = nColumns / SCREEN_WIDTH;
+		}
+		m_nWidth = nColumns / nPixelWidth;
+	}
 	unsigned nMinWidth = RoundEven (SCREEN_WIDTH * 100, nPercent);
 	if (nMinWidth < SCREEN_WIDTH)
 	{
@@ -116,7 +118,13 @@ boolean CVideo::Initialize (unsigned nBorder, boolean bInteger)
 	{
 		m_nWidth = nMinWidth;
 	}
-	m_nWidth = (m_nWidth + 7) & ~7u;	// whole 16/32-byte lines: no padding in the pitch
+	// Whole 16/32-byte lines: no padding in the pitch. To the nearest with
+	// integer scaling, for the width asked for (SCREEN_WIDTH is a multiple).
+	// Exact pixels need the exact width: 720, 360, 240 or 180.
+	if (!bExact)
+	{
+		m_nWidth = (m_nWidth + (bInteger ? 4 : 7)) & ~7u;
+	}
 	m_nOffsetX = (m_nWidth - SCREEN_WIDTH) / 2;
 	m_nOffsetY = (m_nHeight - SCREEN_HEIGHT) / 2;
 
@@ -139,7 +147,13 @@ boolean CVideo::Initialize (unsigned nBorder, boolean bInteger)
 	if (bInteger)
 	{
 		CLogger::Get ()->Write (FromVideo, nLines % m_nHeight == 0 ? LogNotice : LogWarning,
-					"Integer scaling: %u TV lines / %u rows", nLines, m_nHeight);
+					"Integer scaling: %u TV lines / %u rows, width %u%%",
+					nLines, m_nHeight, nWidthPercent);
+	}
+	if (bExact)
+	{
+		CLogger::Get ()->Write (FromVideo, nColumns % m_nWidth == 0 ? LogNotice : LogWarning,
+					"Exact pixels: %u TV pixels / %u", nColumns, m_nWidth);
 	}
 	return TRUE;
 }

@@ -4,7 +4,8 @@ import { type BiosFile, type Candidate, extraBios, fileCandidate, findBios, read
 import { detectDriver, type Driver, isBiosRegion } from './drivers.ts';
 import { type GBHeader, MAX_ROM_SIZE, parseGBHeader } from './gb.ts';
 import { MAX_MD_ROM_SIZE, type MDHeader, parseMDHeader } from './md.ts';
-import { type Assets, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName } from './pack.ts';
+import { type Assets, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName, type TVOptions, type Width } from './pack.ts';
+import { maxPixelWidth } from './screen.ts';
 import { MAX_SNES_ROM_SIZE, parseSNESHeader, type SNESHeader } from './snes.ts';
 import { baseName, browserInflate, isZip, ZipError, ZipReader } from './zip.ts';
 
@@ -28,6 +29,11 @@ const el = (tag: string, cls?: string, text?: string) => {
 };
 
 const drivers: Driver[] = JSON.parse($('drivers').textContent ?? '[]');
+
+/** The value of the chosen radio button in a group */
+function checked(name: string) {
+	return document.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)?.value;
+}
 
 function show(id: string, visible: boolean) {
 	$(id).classList.toggle('hidden', !visible);
@@ -211,6 +217,16 @@ function render() {
 	show('build-panel', game !== null);
 	show('bios-panel', game?.kind === 'neogeo');
 	show('gb-system-option', game?.kind === 'gb');
+	if (game) {
+		// As wide as fits differs between the systems; two is closest to the
+		// right proportions on all of them
+		const max = maxPixelWidth(game.kind);
+		const field = $<HTMLInputElement>('pixel-width');
+		field.max = String(max);
+		if (!field.checkValidity()) field.value = '2';
+		$('pixel-max').textContent = String(max);
+	}
+	updateSummary();
 	if (!game) return;
 
 	const details = $('game-details');
@@ -278,12 +294,20 @@ function renderBios(driver: Driver) {
 		: 'neogeo.zip, or the BIOS files themselves';
 }
 
+/** The label of the number field in use that has no valid value, if any */
+function invalidTVField(): string | undefined {
+	const id = checked('picture') === 'border' ? 'border-size' : checked('width') === 'exact' ? 'pixel-width' : null;
+	if (id === null || $<HTMLInputElement>(id).checkValidity()) return undefined;
+	return document.querySelector(`label[for=${id}]`)?.textContent?.toLowerCase();
+}
+
 function ready(): boolean {
 	if (!game || busy) return false;
 	if (game.kind === 'neogeo') {
 		const found = findBios(REQUIRED_BIOS, allBiosCandidates());
 		if (found.size < REQUIRED_BIOS.length) return false;
 	}
+	if (invalidTVField()) return false;
 	return $<HTMLInputElement>('file-name').value.trim() !== '';
 }
 
@@ -317,12 +341,35 @@ async function loadAssets(): Promise<Assets> {
 	};
 }
 
+function tvOptions(): TVOptions {
+	return {
+		picture: checked('picture') as Picture,
+		border: $<HTMLInputElement>('border-size').valueAsNumber,
+		width: checked('width') as Width,
+		pixelWidth: $<HTMLInputElement>('pixel-width').valueAsNumber,
+		progressive: checked('signal') === '240p',
+	};
+}
+
+/** The section's summary: what is chosen, for when it is closed */
+function updateSummary() {
+	const tv = tvOptions();
+	const invalid = invalidTVField();
+	const chosen = (name: string) => document.querySelector(`input[name=${name}]:checked`)?.nextSibling?.textContent?.trim();
+	$('tv-summary').textContent = invalid
+		? `Check the ${invalid}`
+		: tv.picture === 'border'
+			? `${chosen('picture')}, ${tv.border} % border`
+			: `${chosen('picture')}, ${chosen('width')?.toLowerCase()}${tv.width === 'exact' ? ` (${tv.pixelWidth})` : ' width'}, ${chosen('signal')}`;
+	$('tv-summary').className = invalid ? 'warn' : 'muted';
+}
+
 async function buildZip() {
 	if (!ready() || !game) return;
 	busy = true;
 	updateBuild();
 	show('after', false);
-	const picture = document.querySelector<HTMLInputElement>('input[name=picture]:checked')?.value as Picture;
+	const tv = tvOptions();
 	const typed = $<HTMLInputElement>('file-name').value;
 	try {
 		status('Preparing…');
@@ -332,18 +379,18 @@ async function buildZip() {
 		if (game.kind === 'gb') {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
-			const system = document.querySelector<HTMLInputElement>('input[name=gb-system]:checked')?.value as GBSystem;
-			parts = packGB(assets, { rom: game.rom, romName: name, system, picture });
+			const system = checked('gb-system') as GBSystem;
+			parts = packGB(assets, { rom: game.rom, romName: name, system, ...tv });
 			label = name;
 		} else if (game.kind === 'snes') {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
-			parts = packSNES(assets, { rom: game.rom, romName: name, picture });
+			parts = packSNES(assets, { rom: game.rom, romName: name, ...tv });
 			label = name;
 		} else if (game.kind === 'md') {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
-			parts = packMD(assets, { rom: game.rom, romName: name, picture });
+			parts = packMD(assets, { rom: game.rom, romName: name, ...tv });
 			label = name;
 		} else {
 			const name = neoGeoFileName(typed, game.driver);
@@ -352,7 +399,7 @@ async function buildZip() {
 			const bios = await readBios(found, browserInflate);
 			parts = await packNeoGeo(
 				assets,
-				{ game: game.zip, gameName: name, bios, picture, progress: (f) => status(`Repacking the game… ${Math.floor(f * 100)}%`) },
+				{ game: game.zip, gameName: name, bios, ...tv, progress: (f) => status(`Repacking the game… ${Math.floor(f * 100)}%`) },
 				browserInflate,
 			);
 			label = name;
@@ -407,4 +454,20 @@ dropZone('game-drop', 'game-input', (files) => void dropGame(files[0]));
 dropZone('bios-drop', 'bios-input', (files) => void dropBios(files));
 $('build').addEventListener('click', () => void buildZip());
 $('file-name').addEventListener('input', updateBuild);
+for (const id of ['border-size', 'pixel-width']) {
+	$(id).addEventListener('input', () => {
+		updateSummary();
+		updateBuild();
+	});
+}
+function pictureChanged() {
+	show('border-option', checked('picture') === 'border');
+	show('width-option', checked('picture') === 'lines');
+	show('signal-option', checked('picture') === 'lines');
+	show('pixel-option', checked('picture') === 'lines' && checked('width') === 'exact');
+	updateSummary();
+	updateBuild();
+}
+for (const r of document.querySelectorAll('input[name=picture], input[name=width], input[name=signal]')) r.addEventListener('change', pictureChanged);
+pictureChanged(); // the browser may have kept the choice over a reload
 render();

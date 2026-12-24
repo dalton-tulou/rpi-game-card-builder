@@ -20,28 +20,51 @@ export interface Assets {
 
 export type GBSystem = 'dmg' | 'cgb';
 
-/** Border percentage the kernel gets in cmdline.txt */
-export const BORDER_PERCENT = 6;
-
 const enc = new TextEncoder();
 
 /** How the picture is drawn on composite video:
- * border: shrunk to fit inside a CRT's visible area
- * lines: every row as the same whole number of TV lines
- * full: over the whole screen */
-export type Picture = 'border' | 'lines' | 'full';
+ * border: as large as fits inside a border, for a CRT's visible area
+ * lines: every row as exactly one TV line */
+export type Picture = 'border' | 'lines';
+
+/** The picture's width with exact lines, in percent of the right one */
+export const WIDTH_PERCENT = { narrow: 75, proportional: 100, wide: 133 };
+/** exact: every pixel of the game as the same whole number of TV pixels */
+export type Width = keyof typeof WIDTH_PERCENT | 'exact';
 
 export interface TVOptions {
 	picture: Picture;
+	/** Percent of the picture's size on each side, 0 (fills the screen) to 20; not used with exact lines */
+	border: number;
+	/** Only used with exact lines */
+	width: Width;
+	/** TV pixels (720 per line) per pixel of the game; only used with width exact */
+	pixelWidth: number;
+	/** 240p instead of 480i; only used with exact lines, as the other pictures have more than 240 rows */
+	progressive: boolean;
+}
+
+/** config.txt, with the firmware's progressive NTSC mode if asked for */
+function configTxt(base: Uint8Array, tv: TVOptions): Uint8Array {
+	if (tv.picture !== 'lines' || !tv.progressive) return base;
+	const text = new TextDecoder().decode(base);
+	const out = text.replace(/^#sdtv_mode=.*$/m, '# 16 = progressive NTSC (240p)\nsdtv_mode=16');
+	if (out === text) throw new Error('config.txt has no #sdtv_mode line');
+	return enc.encode(out);
 }
 
 function cmdline(tv: TVOptions): Uint8Array {
-	return enc.encode(`logdev=ttyS1 loglevel=4 border=${tv.picture === 'border' ? BORDER_PERCENT : 0} integer=${tv.picture === 'lines' ? 1 : 0}\n`);
+	const lines = tv.picture === 'lines';
+	const width = !lines ? 100 : tv.width === 'exact' ? `${tv.pixelWidth}x` : WIDTH_PERCENT[tv.width];
+	return enc.encode(
+		`logdev=ttyS1 loglevel=4 border=${tv.picture === 'border' ? tv.border : 0} ` +
+			`integer=${lines ? 1 : 0} width=${width}\n`,
+	);
 }
 
 function addCommon(zip: ZipWriter, a: Assets, kernels: FileSet, tv: TVOptions): void {
 	for (const [name, data] of Object.entries(a.boot)) zip.add(name, data);
-	zip.add('config.txt', a.configTxt);
+	zip.add('config.txt', configTxt(a.configTxt, tv));
 	zip.add('cmdline.txt', cmdline(tv));
 	for (const [name, data] of Object.entries(kernels)) zip.add(name, data);
 }

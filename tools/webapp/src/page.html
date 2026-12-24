@@ -54,8 +54,14 @@ ul.files code { font-size: 13px; }
 .choice small { display: block; color: var(--muted); margin-left: 22px; }
 .option { margin-top: 16px; }
 .option:first-child { margin-top: 0; }
-input[type=text] {
-	width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
+summary { cursor: pointer; }
+summary h2 { display: inline; }
+details > .option:first-of-type { margin-top: 8px; }
+input[type=number] { width: 5em; }
+input[type=number]:invalid { border-color: var(--warn); }
+input[type=text] { width: 100%; }
+input[type=text], input[type=number] {
+	padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
 	background: var(--bg); color: var(--text); font: 14px ui-monospace, Menlo, monospace;
 }
 button {
@@ -111,18 +117,50 @@ footer { margin-top: 28px; }
 			<input type="text" id="file-name" spellcheck="false" autocomplete="off">
 			<div class="muted" id="file-name-note"></div>
 		</div>
-		<div class="option">
-			<h2>Television</h2>
-			<p class="muted">How the picture is drawn on composite video; HDMI is not affected.</p>
-			<div class="choice">
-				<label><input type="radio" name="picture" value="border" checked> CRT border
-					<small>Shrunk a little to fit inside an old TV's visible area</small></label>
-				<label><input type="radio" name="picture" value="lines"> Even lines
-					<small>Every row equally tall, one or two whole TV lines. Game Boy games get a small picture on NTSC</small></label>
-				<label><input type="radio" name="picture" value="full"> Full screen
-					<small>As large as possible; a CRT hides the edges</small></label>
+		<details class="option" id="tv-options">
+			<summary><h2>Analog video options</h2> <span class="muted" id="tv-summary"></span></summary>
+			<div class="option">
+				<p class="muted">How the picture is drawn on a TV; HDMI is not affected.</p>
+				<div class="choice">
+					<label><input type="radio" name="picture" value="border" checked> Resize to fit
+						<small>As large as fits inside a border, which keeps the edges visible on an old TV. Border 0 fills the screen</small></label>
+					<label><input type="radio" name="picture" value="lines"> Exact lines
+						<small>Every row is exactly one TV line. Game Boy games get a small picture</small></label>
+				</div>
 			</div>
-		</div>
+			<div class="option" id="border-option">
+				<h2><label for="border-size">Border size</label></h2>
+				<input type="number" id="border-size" min="0" max="20" step="1" value="6" required> %
+				<div class="muted">Of the picture's size, on each side: 0 (fills the screen) to 20. Raise it if the TV hides the edges.</div>
+			</div>
+			<div class="option hidden" id="width-option">
+				<h2>Width with exact lines</h2>
+				<div class="choice">
+					<label><input type="radio" name="width" value="narrow"> Narrow
+						<small>75 % of proportional</small></label>
+					<label><input type="radio" name="width" value="proportional" checked> Proportional
+						<small>The right proportions for the picture's height</small></label>
+					<label><input type="radio" name="width" value="wide"> Wide
+						<small>133 % of proportional, but never wider than the screen</small></label>
+					<label><input type="radio" name="width" value="exact"> Exact pixels
+						<small>Every pixel of the game equally wide: a whole number of TV pixels</small></label>
+				</div>
+			</div>
+			<div class="option hidden" id="pixel-option">
+				<h2><label for="pixel-width">Pixel width</label></h2>
+				<input type="number" id="pixel-width" min="1" max="2" step="1" value="2" required> TV pixels
+				<div class="muted">For each pixel of the game: 1 to <span id="pixel-max">2</span> for this game, of the 720 in a TV line. 2 is closest to the right proportions.</div>
+			</div>
+			<div class="option hidden" id="signal-option">
+				<h2>Signal with exact lines</h2>
+				<div class="choice">
+					<label><input type="radio" name="signal" value="480i" checked> 480i
+						<small>Interlaced, as TV broadcasts: works on any TV, but the picture may flicker a little</small></label>
+					<label><input type="radio" name="signal" value="240p"> 240p
+						<small>Every field on the same lines, as old consoles do: steady, with dark gaps between the lines. Some newer TVs do not show it</small></label>
+				</div>
+			</div>
+		</details>
 	</section>
 
 	<section class="panel hidden" id="build-panel">

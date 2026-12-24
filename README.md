@@ -43,8 +43,12 @@ leaves the computer.
   loads much faster on the Pi.
 - The file name on the card can be changed; the page writes it into
   `gb/config.txt`, `neogeo/config.txt`, `snes/config.txt` or `md/config.txt`.
-- The picture on composite video (CRT border, even lines or full screen)
-  sets `border=` and `integer=` in `cmdline.txt`.
+- The picture on composite video (resize to fit or exact lines) sets
+  `border=` and `integer=` in `cmdline.txt`. The border's size can be set
+  from 0, which fills the screen, to 20 percent (6 unless changed), and the
+  width with exact lines (narrow, proportional, wide or exact pixels) sets
+  `width=` to 75, 100, 133 or, for pixels 2 TV pixels wide, `2x`. Exact
+  lines can also use a 240p signal: `sdtv_mode=16` in `config.txt`.
 
 Extract the zip onto the card's top level and let it replace what is there.
 Saves and button setups are not in the zip, so they survive. The page

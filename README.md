@@ -217,6 +217,18 @@ per-frame times for each part of the main loop every 5 s.
   drawn on the same lines, as the real consoles do. Use it only with
   `integer=1`: the other pictures have more than 240 rows, and would lose
   some.
+- **Why the width cannot be scaled freely:** a TV line has no pixels of its
+  own, since the beam sweeps across it continuously. The Pi's video output
+  does: it sends 720 pixels per line at a fixed 13.5 MHz, and a pixel of the
+  game can only change colour where one of them starts. At `picwidth=100` a
+  Game Boy pixel should be 2.25 of them wide, so three out of four get 2 and
+  the fourth gets 3, which shows as uneven columns, most of all when the
+  picture scrolls. Only a whole number (`picwidth=Nx`) makes them all equal.
+  The old consoles did not have this problem, as each sent its pixels at a
+  rate of its own; the Pi's firmware has no known setting for it. Blending
+  the colours where two pixels meet would even out the widths, but blur the
+  edges, so the picture is scaled without it (`scaling_kernel=8` in
+  `config.txt`).
 - **Sound:** the 3.5 mm headphone jack always, and HDMI as well when the
   display is on HDMI (`AUDIO=auto`). With HDMI in use both run at 48 kHz,
   else the jack runs at 32 kHz. `AUDIO=hdmi` or `AUDIO=pwm` picks only one.

@@ -78,9 +78,10 @@ boolean CKernel::Initialize (void)
 	m_nStage = StageVideo;
 	// cmdline.txt: border=<percent> (composite only, default 6)
 	// integer=1: one TV line per row of the picture instead (composite only),
-	// width=<percent> of the right width then (default 100), or width=<N>x
-	// for pixels exactly N (1 to 9) of the signal's 720 wide
-	const char *pWidth = m_Options.GetAppOptionString ("width", "");
+	// picwidth=<percent> of the right width then (default 100), or
+	// picwidth=<N>x for pixels exactly N (1 to 9) of the signal's 720 wide.
+	// Not "width": Circle takes that and other names itself (koptions.cpp)
+	const char *pWidth = m_Options.GetAppOptionString ("picwidth", "");
 	unsigned nPixelWidth = 0;
 	if ('1' <= pWidth[0] && pWidth[0] <= '9' && strcmp (pWidth + 1, "x") == 0)
 	{
@@ -88,7 +89,7 @@ boolean CKernel::Initialize (void)
 	}
 	if (!m_Video.Initialize (m_Options.GetAppOptionDecimal ("border", 6),
 				 m_Options.GetAppOptionDecimal ("integer", 0) == 1,
-				 m_Options.GetAppOptionDecimal ("width", 100), nPixelWidth))
+				 m_Options.GetAppOptionDecimal ("picwidth", 100), nPixelWidth))
 	{
 		return FALSE;
 	}

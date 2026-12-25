@@ -8,6 +8,7 @@
 import { execFileSync } from 'child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { fileURLToPath } from 'url';
 import { inflateRawSync } from 'zlib';
 import { fileCandidate, findBios, readBios, REQUIRED_BIOS, zipCandidates } from './src/bios.ts';
 import { detectDriver, type Driver, parseDrv } from './src/drivers.ts';
@@ -135,7 +136,7 @@ async function main() {
 
 	const exact = new ZipReader(concat(packGB(assets, { rom, romName: 'x.gb', system: 'dmg', picture: 'lines', border: 6, width: 'exact', pixelWidth: 3, progressive: false })));
 	const ecmd = new TextDecoder().decode(await exact.read(exact.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
-	check('cmdline.txt with exact lines, exact pixels', ecmd.includes('border=0 integer=1 width=3x\n'));
+	check('cmdline.txt with exact lines, exact pixels', ecmd.includes('border=0 integer=1 picwidth=3x\n'));
 
 	// Game Boy card
 	const gbZip = join(out, 'sdcard-gb.zip');
@@ -151,7 +152,7 @@ async function main() {
 	const cfg240 = await bootCfg(gbr);
 	check('config.txt with 240p: only sdtv_mode changed', (cfg240.match(/^sdtv_mode=.*$/gm) ?? []).join() === 'sdtv_mode=16' &&
 		cfg240.replace(/^# 16 = .*\nsdtv_mode=16$/m, '#sdtv_mode=2') === baseCfg);
-	check('cmdline.txt with exact lines, wide', cmd.includes('border=0 integer=1 width=133\n'));
+	check('cmdline.txt with exact lines, wide', cmd.includes('border=0 integer=1 picwidth=133\n'));
 
 	// SNES header
 	const lo = parseSNESHeader(snesRom({ sram: 1 }), 'x.bin');
@@ -175,7 +176,7 @@ async function main() {
 	const sCfg = new TextDecoder().decode(await sr.read(sr.entries.find((e) => e.name === 'snes/config.txt')!, inflate));
 	const scmd = new TextDecoder().decode(await sr.read(sr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
 	check('config.txt unchanged with border, 240p ignored', (await bootCfg(sr)) === baseCfg);
-	check('cmdline.txt with border', scmd.includes('border=9 integer=0 width=100\n'));
+	check('cmdline.txt with border', scmd.includes('border=9 integer=0 picwidth=100\n'));
 	check('snes/config.txt', /^rom = test game\.sfc$/m.test(sCfg) && sr.entries.some((e) => e.name === 'snes/test game.sfc'));
 
 	// Mega Drive header
@@ -200,8 +201,18 @@ async function main() {
 	const mCfg = new TextDecoder().decode(await mr.read(mr.entries.find((e) => e.name === 'md/config.txt')!, inflate));
 	const mcmd = new TextDecoder().decode(await mr.read(mr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
 	check('config.txt unchanged with 480i', (await bootCfg(mr)) === baseCfg);
-	check('cmdline.txt with exact lines, narrow', mcmd.includes('border=0 integer=1 width=75\n'));
+	check('cmdline.txt with exact lines, narrow', mcmd.includes('border=0 integer=1 picwidth=75\n'));
 	check('md/config.txt', /^rom = test game\.md$/m.test(mCfg) && mr.entries.some((e) => e.name === 'md/test game.md'));
+
+	// The kernel never sees an option whose name Circle uses itself
+	const repo = fileURLToPath(new URL('../..', import.meta.url));
+	const names = (path: string, re: RegExp) => new Set([...readFileSync(join(repo, path), 'utf8').matchAll(re)].map((m) => m[1]));
+	const circle = names('external/circle-stdlib/libs/circle/lib/koptions.cpp', /strcmp \(pOption, "(\w+)"\)/g);
+	const kernel = names('src/kernel.cpp', /GetAppOption\w+ \("(\w+)"/g);
+	const clash = [...kernel].filter((n) => circle.has(n));
+	check("the kernel's options are not Circle's", circle.has('logdev') && kernel.has('border') && clash.length === 0, clash.join());
+	const unread = [cmd, ecmd, scmd, readFileSync(join(repo, 'sdcard/cmdline.txt'), 'utf8')].flatMap((c) => c.trim().split(' ')).map((o) => o.split('=')[0]).filter((n) => !kernel.has(n) && n !== 'logdev' && n !== 'loglevel');
+	check('every option in cmdline.txt is read', unread.length === 0, unread.join());
 
 	// The preview's geometry: framebuffer sizes that src/video.cpp gives
 	const fb = (system: System, picture: Picture, border: number, width: Width, pixelWidth = 2) => {
@@ -298,7 +309,7 @@ async function main() {
 	check('every Neo Geo zip is stored', nb.files.every((e) => e.method === 0));
 	check('neogeo.zip names', ['000-lo.lo', 'sfix.sfix', 'sp-s2.sp1'].every((n) => nb.find(n)));
 	const ncmd = new TextDecoder().decode(await nr.read(nr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
-	check('cmdline.txt with border 0', ncmd.includes('border=0 integer=0 width=100\n'));
+	check('cmdline.txt with border 0', ncmd.includes('border=0 integer=0 picwidth=100\n'));
 
 	console.log(failures === 0 ? 'all passed' : `${failures} failed`);
 	process.exit(failures === 0 ? 0 : 1);

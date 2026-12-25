@@ -58,7 +58,7 @@ function cmdline(tv: TVOptions): Uint8Array {
 	const width = !lines ? 100 : tv.width === 'exact' ? `${tv.pixelWidth}x` : WIDTH_PERCENT[tv.width];
 	return enc.encode(
 		`logdev=ttyS1 loglevel=4 border=${tv.picture === 'border' ? tv.border : 0} ` +
-			`integer=${lines ? 1 : 0} width=${width}\n`,
+			`integer=${lines ? 1 : 0} picwidth=${width}\n`,
 	);
 }
 

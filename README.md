@@ -47,7 +47,7 @@ leaves the computer.
   `border=` and `integer=` in `cmdline.txt`. The border's size can be set
   from 0, which fills the screen, to 20 percent (6 unless changed), and the
   width with exact lines (narrow, proportional, wide or exact pixels) sets
-  `width=` to 75, 100, 133 or, for pixels 2 TV pixels wide, `2x`. Exact
+  `picwidth=` to 75, 100, 133 or, for pixels 2 TV pixels wide, `2x`. Exact
   lines can also use a 240p signal: `sdtv_mode=16` in `config.txt`. A
   preview shows the picture on the TV screen to scale, with a circle in the
   game next to a perfect one. It can also show what a TV's own 16:9 modes do
@@ -203,19 +203,20 @@ per-frame times for each part of the main loop every 5 s.
   `integer=1` in `cmdline.txt` every row is exactly one line, and the width
   follows in proportion. The border is then what is left over, so `border`
   is ignored: the 224-row systems fill 93 % of the height, as the real
-  consoles do, but the Game Boy only 60 %. `width=N` (50 to 200, default
+  consoles do, but the Game Boy only 60 %. `picwidth=N` (50 to 200, default
   100) then sets the width in percent of the right one. The picture never
-  gets wider than the screen: at `width=133` all but the Game Boy stop
+  gets wider than the screen: at `picwidth=133` all but the Game Boy stop
   there. The signal has 720 pixels per line, so at most widths some of the
-  game's pixels get one more than others. `width=Nx` gives each exactly N: 1
-  to 4 for the Game Boy, 1 or 2 for the others. `2x` is closest to the right
-  proportions: 98 % of the right width for the Mega Drive, 89 % for the Game
-  Boy and Neo Geo, 78 % for the SNES. `3x` on the Game Boy is the same as
-  `width=133`. The normal signal is interlaced (480i): the two fields are
-  half a line apart, so the picture may flicker a little. `sdtv_mode=16` in
-  `config.txt` gives 240p instead, where every field is drawn on the same
-  lines, as the real consoles do. Use it only with `integer=1`: the other
-  pictures have more than 240 rows, and would lose some.
+  game's pixels get one more than others. `picwidth=Nx` gives each exactly
+  N: 1 to 4 for the Game Boy, 1 or 2 for the others. `2x` is closest to the
+  right proportions: 98 % of the right width for the Mega Drive, 89 % for
+  the Game Boy and Neo Geo, 78 % for the SNES. `3x` on the Game Boy is the
+  same as `picwidth=133`. The normal signal is interlaced (480i): the two
+  fields are half a line apart, so the picture may flicker a little.
+  `sdtv_mode=16` in `config.txt` gives 240p instead, where every field is
+  drawn on the same lines, as the real consoles do. Use it only with
+  `integer=1`: the other pictures have more than 240 rows, and would lose
+  some.
 - **Sound:** the 3.5 mm headphone jack always, and HDMI as well when the
   display is on HDMI (`AUDIO=auto`). With HDMI in use both run at 48 kHz,
   else the jack runs at 32 kHz. `AUDIO=hdmi` or `AUDIO=pwm` picks only one.

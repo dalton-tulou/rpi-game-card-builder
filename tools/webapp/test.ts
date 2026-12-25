@@ -14,7 +14,7 @@ import { fileCandidate, findBios, readBios, REQUIRED_BIOS, zipCandidates } from 
 import { detectDriver, type Driver, parseDrv } from './src/drivers.ts';
 import { parseGBHeader } from './src/gb.ts';
 import { parseMDHeader } from './src/md.ts';
-import { type Assets, concat, type Picture, type Width, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, safeFileName } from './src/pack.ts';
+import { type Assets, concat, HOME_PAGE, type Picture, type Width, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, safeFileName } from './src/pack.ts';
 import { maxPixelWidth, onTV, screenLayout, type System } from './src/screen.ts';
 import { parseSNESHeader } from './src/snes.ts';
 import { crc32, type Inflate, ZipReader } from './src/zip.ts';
@@ -134,13 +134,17 @@ async function main() {
 	check('safe name', safeFileName('a/b:c?.gb', 'x') === 'b_c_.gb');
 	check('empty name falls back', safeFileName('  ', 'game.gb') === 'game.gb');
 
-	const exact = new ZipReader(concat(packGB(assets, { rom, romName: 'x.gb', system: 'dmg', picture: 'lines', border: 6, width: 'exact', pixelWidth: 3, progressive: false })));
+	const info = { title: 'TEST TITLE', made: '2026-01-02 03:04', builder: '2026-01-01 00:00' };
+	const card = async (r: ZipReader) => new TextDecoder().decode(await r.read(r.entries.find((e) => e.name === 'game-card.txt')!, inflate));
+	const says = (text: string, ...lines: string[]) => lines.every((l) => text.split('\n').some((t) => t.replace(/: +/, ': ') === l));
+	const exact = new ZipReader(concat(packGB(assets, { info, rom, romName: 'x.gb', system: 'dmg', picture: 'lines', border: 6, width: 'exact', pixelWidth: 3, progressive: false })));
 	const ecmd = new TextDecoder().decode(await exact.read(exact.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
 	check('cmdline.txt with exact lines, exact pixels', ecmd.includes('border=0 integer=1 picwidth=3x\n'));
+	check('game-card.txt with exact pixels', says(await card(exact), 'System: Game Boy', 'Width: exact pixels, 3 TV pixels each', 'Signal: 480i'));
 
 	// Game Boy card
 	const gbZip = join(out, 'sdcard-gb.zip');
-	writeFileSync(gbZip, concat(packGB(assets, { rom, romName: 'test rom.gb', system: 'cgb', picture: 'lines', border: 6, width: 'wide', pixelWidth: 2, progressive: true })));
+	writeFileSync(gbZip, concat(packGB(assets, { info, rom, romName: 'test rom.gb', system: 'cgb', picture: 'lines', border: 6, width: 'wide', pixelWidth: 2, progressive: true })));
 	check('Game Boy card zip passes unzip -t', unzipTest(gbZip));
 	const gbr = new ZipReader(readFileSync(gbZip));
 	check('card has the firmware and every kernel', ['bootcode.bin', 'start.elf', 'fixup.dat', 'start4.elf', 'fixup4.dat', 'armstub7-rpi4.bin', 'kernel.img', 'kernel7.img', 'kernel7l.img', 'cmdline.txt'].every((n) => gbr.entries.some((e) => e.name === n)));
@@ -153,6 +157,9 @@ async function main() {
 	check('config.txt with 240p: only sdtv_mode changed', (cfg240.match(/^sdtv_mode=.*$/gm) ?? []).join() === 'sdtv_mode=16' &&
 		cfg240.replace(/^# 16 = .*\nsdtv_mode=16$/m, '#sdtv_mode=2') === baseCfg);
 	check('cmdline.txt with exact lines, wide', cmd.includes('border=0 integer=1 picwidth=133\n'));
+	const gcard = await card(gbr);
+	check('game-card.txt', says(gcard, HOME_PAGE, 'Title: TEST TITLE', 'System: Game Boy Color', 'File: gb/test rom.gb', `CRC-32: ${crc32(rom).toString(16).padStart(8, '0')}`,
+		'Picture: exact lines', 'Width: wide (133 %)', 'Signal: 240p', 'Made: 2026-01-02 03:04'), `\n${gcard}`);
 
 	// SNES header
 	const lo = parseSNESHeader(snesRom({ sram: 1 }), 'x.bin');
@@ -168,7 +175,7 @@ async function main() {
 
 	// SNES card
 	const snesZip = join(out, 'sdcard-snes.zip');
-	writeFileSync(snesZip, concat(packSNES(assets, { rom: snesRom(), romName: 'test game.sfc', picture: 'border', border: 9, width: 'wide', pixelWidth: 2, progressive: true })));
+	writeFileSync(snesZip, concat(packSNES(assets, { info, rom: snesRom(), romName: 'test game.sfc', picture: 'border', border: 9, width: 'wide', pixelWidth: 2, progressive: true })));
 	check('SNES card zip passes unzip -t', unzipTest(snesZip));
 	const sr = new ZipReader(readFileSync(snesZip));
 	const sk = await sr.read(sr.entries.find((e) => e.name === 'kernel.img')!, inflate);
@@ -177,6 +184,7 @@ async function main() {
 	const scmd = new TextDecoder().decode(await sr.read(sr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
 	check('config.txt unchanged with border, 240p ignored', (await bootCfg(sr)) === baseCfg);
 	check('cmdline.txt with border', scmd.includes('border=9 integer=0 picwidth=100\n'));
+	check('game-card.txt with border, 240p ignored', says(await card(sr), 'System: SNES', 'Picture: resize to fit', 'Border: 9 %', 'Signal: 480i') && !(await card(sr)).includes('Width:'));
 	check('snes/config.txt', /^rom = test game\.sfc$/m.test(sCfg) && sr.entries.some((e) => e.name === 'snes/test game.sfc'));
 
 	// Mega Drive header
@@ -193,7 +201,7 @@ async function main() {
 
 	// Mega Drive card
 	const mdZip = join(out, 'sdcard-md.zip');
-	writeFileSync(mdZip, concat(packMD(assets, { rom: mdRom(), romName: 'test game.md', picture: 'lines', border: 6, width: 'narrow', pixelWidth: 2, progressive: false })));
+	writeFileSync(mdZip, concat(packMD(assets, { info, rom: mdRom(), romName: 'test game.md', picture: 'lines', border: 6, width: 'narrow', pixelWidth: 2, progressive: false })));
 	check('Mega Drive card zip passes unzip -t', unzipTest(mdZip));
 	const mr = new ZipReader(readFileSync(mdZip));
 	const mk = await mr.read(mr.entries.find((e) => e.name === 'kernel.img')!, inflate);
@@ -202,6 +210,7 @@ async function main() {
 	const mcmd = new TextDecoder().decode(await mr.read(mr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
 	check('config.txt unchanged with 480i', (await bootCfg(mr)) === baseCfg);
 	check('cmdline.txt with exact lines, narrow', mcmd.includes('border=0 integer=1 picwidth=75\n'));
+	check('Mega Drive game-card.txt', says(await card(mr), 'System: Mega Drive', 'File: md/test game.md', 'Width: narrow (75 %)'));
 	check('md/config.txt', /^rom = test game\.md$/m.test(mCfg) && mr.entries.some((e) => e.name === 'md/test game.md'));
 
 	// The kernel never sees an option whose name Circle uses itself
@@ -290,7 +299,7 @@ async function main() {
 	const name = neoGeoFileName(gamePath.replace(/^.*\//, ''), det.driver!);
 	let last = 0;
 	const neoZip = join(out, 'sdcard-neogeo.zip');
-	writeFileSync(neoZip, concat(await packNeoGeo(assets, { game: dgame, gameName: name, bios, picture: 'border', border: 0, width: 'exact', pixelWidth: 2, progressive: false, progress: (f) => (last = f) }, inflate)));
+	writeFileSync(neoZip, concat(await packNeoGeo(assets, { info, game: dgame, gameName: name, setName: det.driver!.name, bios, picture: 'border', border: 0, width: 'exact', pixelWidth: 2, progressive: false, progress: (f) => (last = f) }, inflate)));
 	check('progress reaches 100%', last === 1);
 	check('Neo Geo card zip passes unzip -t', unzipTest(neoZip));
 	const nr = new ZipReader(readFileSync(neoZip));
@@ -310,6 +319,7 @@ async function main() {
 	check('neogeo.zip names', ['000-lo.lo', 'sfix.sfix', 'sp-s2.sp1'].every((n) => nb.find(n)));
 	const ncmd = new TextDecoder().decode(await nr.read(nr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
 	check('cmdline.txt with border 0', ncmd.includes('border=0 integer=0 picwidth=100\n'));
+	check('Neo Geo game-card.txt', says(await card(nr), 'System: Neo Geo', `Set: ${det.driver!.name}`, `File: neogeo/${name}`, 'Border: 0 % (fills the screen)'));
 
 	console.log(failures === 0 ? 'all passed' : `${failures} failed`);
 	process.exit(failures === 0 ? 0 : 1);

@@ -4,7 +4,7 @@
 
 import type { BiosFile } from './bios.ts';
 import type { Driver } from './drivers.ts';
-import { type Inflate, ZipReader, ZipWriter } from './zip.ts';
+import { crc32, type Inflate, ZipReader, ZipWriter } from './zip.ts';
 
 /** Files by their name on the card */
 export type FileSet = Record<string, Uint8Array>;
@@ -62,7 +62,49 @@ function cmdline(tv: TVOptions): Uint8Array {
 	);
 }
 
-function addCommon(zip: ZipWriter, a: Assets, kernels: FileSet, tv: TVOptions): void {
+export const HOME_PAGE = 'https://dalton-tulou.github.io/rpi-game-card-builder/';
+
+/** What game-card.txt says besides the settings */
+export interface CardInfo {
+	/** The game's title, from its header or GnGeo's driver list */
+	title: string;
+	/** When the card was made, and when the builder page was built */
+	made: string;
+	builder: string;
+}
+
+/** game-card.txt: which game and settings the card was made with, for people. No kernel reads it. */
+function cardInfo(o: TVOptions & { info: CardInfo }, system: string, game: [string, string][]): Uint8Array {
+	const lines = o.picture === 'lines';
+	const widths = { narrow: 'narrow (75 %)', proportional: 'proportional', wide: 'wide (133 %)', exact: `exact pixels, ${o.pixelWidth} TV pixels each` };
+	const picture: [string, string][] = lines
+		? [['Picture', 'exact lines'], ['Width', widths[o.width]], ['Signal', o.progressive ? '240p' : '480i']]
+		: [['Picture', 'resize to fit'], ['Border', o.border === 0 ? '0 % (fills the screen)' : `${o.border} %`], ['Signal', '480i']];
+	const table = (rows: [string, string][]) => rows.filter(([, v]) => v !== '').map(([k, v]) => `${`${k}:`.padEnd(10)}${v}\n`).join('');
+	return enc.encode(
+		'Raspberry Pi Game Card\n' +
+			`${HOME_PAGE}\n\n` +
+			'GAME\n' +
+			table([['Title', o.info.title], ['System', system], ...game]) +
+			'\nANALOG VIDEO (HDMI is not affected)\n' +
+			table(picture) +
+			'\nCARD\n' +
+			table([['Made', o.info.made], ['Builder', `built ${o.info.builder}`]]) +
+			'\nThis file only describes the card as it was made: changing it changes\nnothing. The settings are in cmdline.txt, config.txt and the game\'s folder.\n',
+	);
+}
+
+/** The lines about a ROM file */
+function romInfo(folder: string, name: string, rom: Uint8Array): [string, string][] {
+	return [
+		['File', `${folder}/${name}`],
+		['Size', `${rom.length} bytes`],
+		['CRC-32', crc32(rom).toString(16).padStart(8, '0')],
+	];
+}
+
+function addCommon(zip: ZipWriter, a: Assets, kernels: FileSet, tv: TVOptions, info: Uint8Array): void {
+	zip.add('game-card.txt', info);
 	for (const [name, data] of Object.entries(a.boot)) zip.add(name, data);
 	zip.add('config.txt', configTxt(a.configTxt, tv));
 	zip.add('cmdline.txt', cmdline(tv));
@@ -85,11 +127,12 @@ export interface GBOptions extends TVOptions {
 	rom: Uint8Array;
 	romName: string;
 	system: GBSystem;
+	info: CardInfo;
 }
 
 export function packGB(a: Assets, o: GBOptions): Uint8Array[] {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.gb, o);
+	addCommon(zip, a, a.kernels.gb, o, cardInfo(o, o.system === 'cgb' ? 'Game Boy Color' : 'Game Boy', romInfo('gb', o.romName, o.rom)));
 	const config =
 		'# Game Boy settings, read at power-on (made by the Raspberry Pi Game Card Builder).\n' +
 		'# See README.md for the other settings (system sgb/gba, palette).\n\n' +
@@ -104,11 +147,12 @@ export function packGB(a: Assets, o: GBOptions): Uint8Array[] {
 export interface SNESOptions extends TVOptions {
 	rom: Uint8Array;
 	romName: string;
+	info: CardInfo;
 }
 
 export function packSNES(a: Assets, o: SNESOptions): Uint8Array[] {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.snes, o);
+	addCommon(zip, a, a.kernels.snes, o, cardInfo(o, 'SNES', romInfo('snes', o.romName, o.rom)));
 	zip.add('snes/config.txt', enc.encode(`# The game in this folder (made by the Raspberry Pi Game Card Builder)\nrom = ${o.romName}\n`));
 	zip.add(`snes/${o.romName}`, o.rom);
 	return zip.finish();
@@ -117,11 +161,12 @@ export function packSNES(a: Assets, o: SNESOptions): Uint8Array[] {
 export interface MDOptions extends TVOptions {
 	rom: Uint8Array;
 	romName: string;
+	info: CardInfo;
 }
 
 export function packMD(a: Assets, o: MDOptions): Uint8Array[] {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.md, o);
+	addCommon(zip, a, a.kernels.md, o, cardInfo(o, 'Mega Drive', romInfo('md', o.romName, o.rom)));
 	const config =
 		'# Mega Drive settings, read at power-on (made by the Raspberry Pi Game Card Builder).\n' +
 		'# pad: 6 or 3 buttons; set 3 if an older game misreads the controls.\n\n' +
@@ -145,6 +190,9 @@ export function neoGeoFileName(name: string, driver: Driver): string {
 export interface NeoGeoOptions extends TVOptions {
 	game: ZipReader;
 	gameName: string;
+	/** GnGeo's name for the game */
+	setName: string;
+	info: CardInfo;
 	bios: Map<BiosFile, Uint8Array>;
 	/** Called with the fraction done while the game is repacked */
 	progress?: (done: number) => void;
@@ -152,7 +200,7 @@ export interface NeoGeoOptions extends TVOptions {
 
 export async function packNeoGeo(a: Assets, o: NeoGeoOptions, inflate: Inflate): Promise<Uint8Array[]> {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.neogeo, o);
+	addCommon(zip, a, a.kernels.neogeo, o, cardInfo(o, 'Neo Geo', [['Set', o.setName], ['File', `neogeo/${o.gameName}`]]));
 	zip.add('neogeo/config.txt', enc.encode(`# The game in this folder (made by the Raspberry Pi Game Card Builder)\ngame = ${o.gameName}\n`));
 	zip.add('neogeo/gngeo_data.zip', await repackStored(new ZipReader(a.gngeoData), inflate));
 

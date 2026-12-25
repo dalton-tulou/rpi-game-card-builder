@@ -4,7 +4,7 @@ import { type BiosFile, type Candidate, extraBios, fileCandidate, findBios, read
 import { detectDriver, type Driver, isBiosRegion } from './drivers.ts';
 import { type GBHeader, MAX_ROM_SIZE, parseGBHeader } from './gb.ts';
 import { MAX_MD_ROM_SIZE, type MDHeader, parseMDHeader } from './md.ts';
-import { type Assets, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName, type TVOptions, type Width } from './pack.ts';
+import { type Assets, type CardInfo, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName, type TVOptions, type Width } from './pack.ts';
 import { maxPixelWidth, onTV, screenLayout, type TVMode } from './screen.ts';
 import { MAX_SNES_ROM_SIZE, parseSNESHeader, type SNESHeader } from './snes.ts';
 import { baseName, browserInflate, isZip, ZipError, ZipReader } from './zip.ts';
@@ -386,12 +386,23 @@ function updatePreview() {
 	$('preview-text').textContent = `The picture fills ${percent(l.width)} of the screen's width and ${percent(Math.min(seen.height, 1))} of its height. ${cut}${shape}.`;
 }
 
+function cardInfo(g: Game): CardInfo {
+	const now = new Date();
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return {
+		title: g.kind === 'neogeo' ? g.driver.longName : g.header.title,
+		made: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
+		builder: $('built').textContent ?? '',
+	};
+}
+
 async function buildZip() {
 	if (!ready() || !game) return;
 	busy = true;
 	updateBuild();
 	show('after', false);
 	const tv = tvOptions();
+	const info = cardInfo(game);
 	const typed = $<HTMLInputElement>('file-name').value;
 	try {
 		status('Preparing…');
@@ -402,17 +413,17 @@ async function buildZip() {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
 			const system = checked('gb-system') as GBSystem;
-			parts = packGB(assets, { rom: game.rom, romName: name, system, ...tv });
+			parts = packGB(assets, { rom: game.rom, romName: name, system, info, ...tv });
 			label = name;
 		} else if (game.kind === 'snes') {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
-			parts = packSNES(assets, { rom: game.rom, romName: name, ...tv });
+			parts = packSNES(assets, { rom: game.rom, romName: name, info, ...tv });
 			label = name;
 		} else if (game.kind === 'md') {
 			let name = safeFileName(typed, game.name);
 			if (name.toLowerCase() === 'config.txt') name = game.name;
-			parts = packMD(assets, { rom: game.rom, romName: name, ...tv });
+			parts = packMD(assets, { rom: game.rom, romName: name, info, ...tv });
 			label = name;
 		} else {
 			const name = neoGeoFileName(typed, game.driver);
@@ -421,7 +432,7 @@ async function buildZip() {
 			const bios = await readBios(found, browserInflate);
 			parts = await packNeoGeo(
 				assets,
-				{ game: game.zip, gameName: name, bios, ...tv, progress: (f) => status(`Repacking the game… ${Math.floor(f * 100)}%`) },
+				{ game: game.zip, gameName: name, setName: game.driver.name, info, bios, ...tv, progress: (f) => status(`Repacking the game… ${Math.floor(f * 100)}%`) },
 				browserInflate,
 			);
 			label = name;

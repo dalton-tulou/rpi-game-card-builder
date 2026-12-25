@@ -52,6 +52,9 @@ leaves the computer.
   preview shows the picture on the TV screen to scale, with a circle in the
   game next to a perfect one. It can also show what a TV's own 16:9 modes do
   to it.
+- `game-card.txt` on the card says which game it holds and which settings it
+  was made with, and links to the project's home page. It is only for people:
+  the kernels do not read it.
 
 Extract the zip onto the card's top level and let it replace what is there.
 Saves and button setups are not in the zip, so they survive. The page

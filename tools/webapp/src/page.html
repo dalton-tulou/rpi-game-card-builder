@@ -49,6 +49,7 @@ ul.files code { font-size: 13px; }
 .choice label {
 	flex: 1 1 200px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer;
 }
+.choice label.full { flex-basis: 100%; }
 .choice label:has(input:checked) { border-color: var(--accent); background: var(--drop); }
 .choice label:has(input:disabled) { opacity: .5; cursor: not-allowed; }
 .choice small { display: block; color: var(--muted); margin-left: 22px; }
@@ -73,6 +74,9 @@ ul.files code { font-size: 13px; }
 #preview .key.circle { background: #ffd24a; height: 4px; top: .7em; }
 #preview .key.reference { height: 0; top: .8em; border-top: 2px dashed currentColor; border-radius: 0; }
 .option:first-child { margin-top: 0; }
+#technical { margin-top: 8px; }
+#technical summary { cursor: pointer; }
+#technical p { margin: 8px 0 0; }
 summary { cursor: pointer; }
 summary h2 { display: inline; }
 details > .option:first-of-type { margin-top: 8px; }
@@ -98,6 +102,7 @@ footer { margin-top: 28px; }
 	<h1>Raspberry Pi Game Card Builder</h1>
 	<p class="muted">Drop a game, pick the options, and get a zip to extract onto a FAT32 SD card. The card
 	works in a Raspberry Pi 1, Zero, 2, 3 or 4 (not a Pi 5). Everything happens in this page; nothing is uploaded.</p>
+<!--NOTE-->
 
 	<label class="drop panel" id="game-drop">
 		<strong>Drop a game here</strong>
@@ -167,42 +172,63 @@ footer { margin-top: 28px; }
 					</figcaption>
 				</figure>
 				<div class="choice">
-					<label><input type="radio" name="picture" value="border" checked> Resize to fit
-						<small>As large as fits inside a border, which keeps the edges visible on an old TV. Border 0 fills the screen</small></label>
-					<label><input type="radio" name="picture" value="lines"> Exact lines
+					<label><input type="radio" name="picture" value="lines" checked> Exact lines
 						<small>Every row is exactly one TV line. Game Boy games get a small picture</small></label>
+					<label><input type="radio" name="picture" value="border"> Resize to fit
+						<small>As large as fits inside a border, which keeps the edges visible on an old TV. Border 0 fills the screen</small></label>
 				</div>
 			</div>
-			<div class="option" id="border-option">
+			<div class="option hidden" id="border-option">
 				<h2><label for="border-size">Border size</label></h2>
 				<input type="number" id="border-size" min="0" max="20" step="1" value="6" required> %
 				<div class="muted">Of the picture's size, on each side: 0 (fills the screen) to 20. Raise it if the TV hides the edges.</div>
 			</div>
-			<div class="option hidden" id="width-option">
+			<div class="option" id="width-option">
 				<h2>Width with exact lines</h2>
 				<div class="choice">
+					<label class="full"><input type="radio" name="width" value="proportional" checked> Proportional
+						<small>The right proportions for the picture's height</small></label>
 					<label><input type="radio" name="width" value="narrow"> Narrow
 						<small>75 % of proportional</small></label>
-					<label><input type="radio" name="width" value="proportional" checked> Proportional
-						<small>The right proportions for the picture's height</small></label>
 					<label><input type="radio" name="width" value="wide"> Wide
-						<small>133 % of proportional, but never wider than the screen</small></label>
-					<label><input type="radio" name="width" value="exact"> Exact pixels
-						<small>Every pixel of the game equally wide: a whole number of TV pixels</small></label>
+						<small>133 % of proportional. What does not fit on the screen is cut off at the sides</small></label>
 				</div>
 			</div>
-			<div class="option hidden" id="pixel-option">
-				<h2><label for="pixel-width">Pixel width</label></h2>
-				<input type="number" id="pixel-width" min="1" max="2" step="1" value="2" required> TV pixels
-				<div class="muted">For each pixel of the game: 1 to <span id="pixel-max">2</span> for this game, of the 720 in a TV line. 2 is closest to the right proportions.</div>
+			<div class="option" id="scaling-option">
+				<h2>Horizontal scaling method</h2>
+				<div class="choice">
+					<label><input type="radio" name="scaling" value="blended" checked> Blended
+						<small>Fewer false colours and a calmer picture. But all edges are softer, so small text is a little less crisp</small></label>
+					<label><input type="radio" name="scaling" value="sharp"> Sharp
+						<small>The crispest edges and small text. But fine detail can get more false colours and flicker</small></label>
+				</div>
+				<div class="muted">Both keep the width chosen above and run at the same speed. False colours come from fine detail that a TV on composite video mistakes for colour.</div>
+				<details id="technical" class="muted">
+					<summary>Technical description</summary>
+					<p><strong>The signal.</strong> The Pi sends 720 pixels per TV line at a fixed 13.5 MHz, so each lasts 74 ns. The game's
+					pixels last longer, and not a whole number of those: with proportional width 166.6 ns for the Game Boy and Neo Geo,
+					190.4 ns for the SNES and 152.3 ns for the Mega Drive. An edge between two of them therefore mostly falls inside a
+					pixel of the signal. Moving it to the nearest one would make some of the game's pixels wider than others, which shows
+					when the picture scrolls. Both methods instead have the Pi's GPU resample every line.</p>
+					<p><strong>Sharp</strong> gives each pixel of the signal the average of what it covers. Only the one that an edge falls in
+					gets a mixed colour, so an edge is at most about 74 ns wide.</p>
+					<p><strong>Blended</strong> runs the line through a low-pass filter that halves the detail at 3.5 MHz. The colour in an
+					NTSC signal is sent at 3.58 MHz, in the same signal as the brightness, and brightness detail near there is what the TV
+					takes for colour. Less of it is left, but the edges get softer with it.</p>
+					<p><strong>The filter</strong> weighs four of the game's pixels, in eight steps between two of them, so the brightness of a
+					single pixel can still vary a little with where it is. The kernel gives it to the firmware when it starts. If the
+					firmware does not accept it, the card's <code>log.txt</code> says so, and both methods look like Sharp but run slower.</p>
+					<p><strong>The rows</strong> are not filtered. Each is drawn twice, as the firmware counts 480 lines even for 240p, and
+					would otherwise blur the rows when it scales them to that.</p>
+				</details>
 			</div>
-			<div class="option hidden" id="signal-option">
+			<div class="option" id="signal-option">
 				<h2>Signal with exact lines</h2>
 				<div class="choice">
-					<label><input type="radio" name="signal" value="480i" checked> 480i
-						<small>Interlaced, as TV broadcasts: works on any TV, but the picture may flicker a little</small></label>
-					<label><input type="radio" name="signal" value="240p"> 240p
+					<label><input type="radio" name="signal" value="240p" checked> 240p
 						<small>Every field on the same lines, as old consoles do: steady, with dark gaps between the lines. Some newer TVs do not show it</small></label>
+					<label><input type="radio" name="signal" value="480i"> 480i
+						<small>Interlaced, as TV broadcasts: works on any TV, but the picture may flicker a little</small></label>
 				</div>
 			</div>
 		</details>

@@ -56,6 +56,10 @@ typedef uint32_t TScreenPixel;	// gambatte's pixel type (RGB32)
 #define SCREEN_PIXEL_H		1
 #endif
 
+#if CONFIG_SCALETEST
+class CLineFilter;
+#endif
+
 class CVideo
 {
 public:
@@ -67,11 +71,24 @@ public:
 	// bInteger: on composite out, draw every row of the picture as exactly
 	// one TV line. The border is what is left over, so nBorder is ignored
 	// nWidthPercent: with bInteger, the picture's width in percent of the
-	// one with the right proportions (50 to 200), at most the whole screen
+	// one with the right proportions (50 to 200), cut off at the sides if it is
+	// wider than the screen
 	// nPixelWidth: with bInteger, draw every pixel of the picture as exactly
 	// this many of the signal's 720 per line instead, at most as many as
 	// fit; 0 to use nWidthPercent
-	boolean Initialize (unsigned nBorder, boolean bInteger, unsigned nWidthPercent, unsigned nPixelWidth);
+	// nPixelTime: with bInteger, how long the signal stays on each pixel of
+	// the picture instead, in tenths of a nanosecond (750 to 4000), cut off
+	// likewise; 0 to use the others. The GPU resamples the lines
+	// bSharp: with nPixelTime, only average what each pixel of the signal
+	// covers, instead of a low-pass filter
+	boolean Initialize (unsigned nBorder, boolean bInteger, unsigned nWidthPercent, unsigned nPixelWidth,
+			    unsigned nPixelTime, boolean bSharp);
+
+#if CONFIG_SCALETEST
+	// Scales the lines another way (composite only), nStep methods on, and
+	// shows its name for a while
+	void ChangeScaling (int nStep);
+#endif
 
 	// TRUE if the firmware drives an HDMI display (FALSE: composite out).
 	// Valid after Initialize().
@@ -111,6 +128,10 @@ public:
 private:
 	static boolean DetectHDMI (void);
 
+	// Initialize(), again for each method with SCALETEST=1
+	boolean SetUp (unsigned nBorder, boolean bInteger, unsigned nWidthPercent, unsigned nPixelWidth,
+		       unsigned nPixelTime);
+
 private:
 	void ClearBuffer (unsigned nBuffer);
 	TScreenPixel *GetBufferLine (unsigned nBuffer, unsigned nLine);
@@ -120,6 +141,12 @@ private:
 	boolean m_bHDMI;
 	unsigned m_nWidth;		// framebuffer size
 	unsigned m_nHeight;
+	unsigned m_nRepeat;		// framebuffer pixels per pixel of the picture, across
+	unsigned m_nFixedRepeat;	// for m_nRepeat; 0: enough for the GPU to average
+	boolean m_bDoubleRows;		// as many rows as the firmware counts lines
+	unsigned m_nRowRepeat;		// framebuffer rows per row of the picture
+	unsigned m_nCropX;		// what is cut off on the left, in framebuffer pixels
+	unsigned m_nCopyWidth;		// what is left of the picture, likewise
 	unsigned m_nOffsetX;		// picture position in the framebuffer
 	unsigned m_nOffsetY;
 	unsigned m_nBackBuffer;
@@ -133,6 +160,43 @@ private:
 	unsigned m_nLastVSync;
 	unsigned m_nPeriod;
 	static const unsigned MaxMissed = 8;
+
+	// nPixelTime: from just over one pixel of the signal, to more than makes
+	// the Game Boy's picture as wide as the screen (3333)
+	static const unsigned MinPixelTime = 750;
+	static const unsigned MaxPixelTime = 4000;
+	static unsigned ClampPixelTime (unsigned nPixelTime);
+	// The GPU's filter for them, if not sharp. The cutoff keeps most of the picture out of
+	// the NTSC signal's colours (3.58 MHz); on a TV this looked best of the
+	// methods that SCALETEST=1 compares
+	static const unsigned FilterCutoff = 3500;	// kHz
+	static const unsigned GPUFilterSize = 32;
+	boolean SetGPUFilter (const int *pFilter);
+	// One line of the picture with its pixels repeated
+	static const unsigned MaxRepeatWidth = 4096;
+	TScreenPixel m_RepeatLine[MaxRepeatWidth];
+
+#if CONFIG_SCALETEST
+	boolean SetUpScaling (void);
+	void ReadGPUFilter (void);
+	const TScreenPixel *DrawLabel (const TScreenPixel *pSource, unsigned *pPitch);
+
+	unsigned m_nScaling;		// index in the methods of video.cpp
+	unsigned m_nTestTime;		// how long a pixel lasts with all of them (0.1 ns)
+	unsigned m_nTestPercent;	// the same as a width in percent
+	unsigned m_nDisplayWidth;	// as the firmware said before the first framebuffer
+	unsigned m_nDisplayHeight;
+	CLineFilter *m_pFilter;
+	boolean m_bFilter;		// it draws the lines, not the GPU
+	int m_SharpFilter[GPUFilterSize];	// the GPU's, as config.txt set it
+	int m_LowPassFilter[3][GPUFilterSize];	// 5 and 3.5 MHz, average
+	const int *m_pGPUFilter;	// the one it has now
+	boolean m_bFilterFailed;	// the firmware did not take the last one
+	unsigned m_nLabelFrames;	// to show the label for
+	unsigned m_nSettle;		// refreshes before misses count
+	unsigned m_nMissed;
+	TScreenPixel m_LabelScreen[SCREEN_WIDTH * SCREEN_HEIGHT];
+#endif
 
 #if CONFIG_GB
 	uint32_t m_Pixels[SCREEN_WIDTH * SCREEN_HEIGHT];

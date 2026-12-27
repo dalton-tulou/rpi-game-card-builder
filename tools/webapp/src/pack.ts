@@ -4,6 +4,7 @@
 
 import type { BiosFile } from './bios.ts';
 import type { Driver } from './drivers.ts';
+import { pixelTime, type System, WIDTH_PERCENT } from './screen.ts';
 import { crc32, type Inflate, ZipReader, ZipWriter } from './zip.ts';
 
 /** Files by their name on the card */
@@ -27,10 +28,8 @@ const enc = new TextEncoder();
  * lines: every row as exactly one TV line */
 export type Picture = 'border' | 'lines';
 
-/** The picture's width with exact lines, in percent of the right one */
-export const WIDTH_PERCENT = { narrow: 75, proportional: 100, wide: 133 };
-/** exact: every pixel of the game as the same whole number of TV pixels */
-export type Width = keyof typeof WIDTH_PERCENT | 'exact';
+/** The picture's width with exact lines */
+export type Width = keyof typeof WIDTH_PERCENT;
 
 export interface TVOptions {
 	picture: Picture;
@@ -38,8 +37,8 @@ export interface TVOptions {
 	border: number;
 	/** Only used with exact lines */
 	width: Width;
-	/** TV pixels (720 per line) per pixel of the game; only used with width exact */
-	pixelWidth: number;
+	/** Run the lines through a low-pass filter, instead of only mixing the colours in the TV pixels where two of the game's meet; only used with exact lines */
+	blended: boolean;
 	/** 240p instead of 480i; only used with exact lines, as the other pictures have more than 240 rows */
 	progressive: boolean;
 }
@@ -53,9 +52,9 @@ function configTxt(base: Uint8Array, tv: TVOptions): Uint8Array {
 	return enc.encode(out);
 }
 
-function cmdline(tv: TVOptions): Uint8Array {
+function cmdline(tv: TVOptions, system: System): Uint8Array {
 	const lines = tv.picture === 'lines';
-	const width = !lines ? 100 : tv.width === 'exact' ? `${tv.pixelWidth}x` : WIDTH_PERCENT[tv.width];
+	const width = !lines ? 100 : `${pixelTime(system, tv.width).toFixed(1)}ns${tv.blended ? '' : ' sharp=1'}`;
 	return enc.encode(
 		`logdev=ttyS1 loglevel=4 border=${tv.picture === 'border' ? tv.border : 0} ` +
 			`integer=${lines ? 1 : 0} picwidth=${width}\n`,
@@ -74,11 +73,11 @@ export interface CardInfo {
 }
 
 /** game-card.txt: which game and settings the card was made with, for people. No kernel reads it. */
-function cardInfo(o: TVOptions & { info: CardInfo }, system: string, game: [string, string][]): Uint8Array {
+function cardInfo(o: TVOptions & { info: CardInfo }, kind: System, system: string, game: [string, string][]): Uint8Array {
 	const lines = o.picture === 'lines';
-	const widths = { narrow: 'narrow (75 %)', proportional: 'proportional', wide: 'wide (133 %)', exact: `exact pixels, ${o.pixelWidth} TV pixels each` };
+	const widths = { narrow: 'narrow (75 %)', proportional: 'proportional', wide: 'wide (133 %)' };
 	const picture: [string, string][] = lines
-		? [['Picture', 'exact lines'], ['Width', widths[o.width]], ['Signal', o.progressive ? '240p' : '480i']]
+		? [['Picture', 'exact lines'], ['Width', widths[o.width]], ['Scaling', `${o.blended ? 'blended' : 'sharp'} (${pixelTime(kind, o.width).toFixed(1)} ns per pixel)`], ['Signal', o.progressive ? '240p' : '480i']]
 		: [['Picture', 'resize to fit'], ['Border', o.border === 0 ? '0 % (fills the screen)' : `${o.border} %`], ['Signal', '480i']];
 	const table = (rows: [string, string][]) => rows.filter(([, v]) => v !== '').map(([k, v]) => `${`${k}:`.padEnd(10)}${v}\n`).join('');
 	return enc.encode(
@@ -103,12 +102,12 @@ function romInfo(folder: string, name: string, rom: Uint8Array): [string, string
 	];
 }
 
-function addCommon(zip: ZipWriter, a: Assets, kernels: FileSet, tv: TVOptions, info: Uint8Array): void {
+function addCommon(zip: ZipWriter, a: Assets, system: System, tv: TVOptions, info: Uint8Array): void {
 	zip.add('game-card.txt', info);
 	for (const [name, data] of Object.entries(a.boot)) zip.add(name, data);
 	zip.add('config.txt', configTxt(a.configTxt, tv));
-	zip.add('cmdline.txt', cmdline(tv));
-	for (const [name, data] of Object.entries(kernels)) zip.add(name, data);
+	zip.add('cmdline.txt', cmdline(tv, system));
+	for (const [name, data] of Object.entries(a.kernels[system])) zip.add(name, data);
 }
 
 /** A name that is safe on FAT and in the kernels' config files */
@@ -132,7 +131,7 @@ export interface GBOptions extends TVOptions {
 
 export function packGB(a: Assets, o: GBOptions): Uint8Array[] {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.gb, o, cardInfo(o, o.system === 'cgb' ? 'Game Boy Color' : 'Game Boy', romInfo('gb', o.romName, o.rom)));
+	addCommon(zip, a, 'gb', o, cardInfo(o, 'gb', o.system === 'cgb' ? 'Game Boy Color' : 'Game Boy', romInfo('gb', o.romName, o.rom)));
 	const config =
 		'# Game Boy settings, read at power-on (made by the Raspberry Pi Game Card Builder).\n' +
 		'# See README.md for the other settings (system sgb/gba, palette).\n\n' +
@@ -152,7 +151,7 @@ export interface SNESOptions extends TVOptions {
 
 export function packSNES(a: Assets, o: SNESOptions): Uint8Array[] {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.snes, o, cardInfo(o, 'SNES', romInfo('snes', o.romName, o.rom)));
+	addCommon(zip, a, 'snes', o, cardInfo(o, 'snes', 'SNES', romInfo('snes', o.romName, o.rom)));
 	zip.add('snes/config.txt', enc.encode(`# The game in this folder (made by the Raspberry Pi Game Card Builder)\nrom = ${o.romName}\n`));
 	zip.add(`snes/${o.romName}`, o.rom);
 	return zip.finish();
@@ -166,7 +165,7 @@ export interface MDOptions extends TVOptions {
 
 export function packMD(a: Assets, o: MDOptions): Uint8Array[] {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.md, o, cardInfo(o, 'Mega Drive', romInfo('md', o.romName, o.rom)));
+	addCommon(zip, a, 'md', o, cardInfo(o, 'md', 'Mega Drive', romInfo('md', o.romName, o.rom)));
 	const config =
 		'# Mega Drive settings, read at power-on (made by the Raspberry Pi Game Card Builder).\n' +
 		'# pad: 6 or 3 buttons; set 3 if an older game misreads the controls.\n\n' +
@@ -200,7 +199,7 @@ export interface NeoGeoOptions extends TVOptions {
 
 export async function packNeoGeo(a: Assets, o: NeoGeoOptions, inflate: Inflate): Promise<Uint8Array[]> {
 	const zip = new ZipWriter();
-	addCommon(zip, a, a.kernels.neogeo, o, cardInfo(o, 'Neo Geo', [['Set', o.setName], ['File', `neogeo/${o.gameName}`]]));
+	addCommon(zip, a, 'neogeo', o, cardInfo(o, 'neogeo', 'Neo Geo', [['Set', o.setName], ['File', `neogeo/${o.gameName}`]]));
 	zip.add('neogeo/config.txt', enc.encode(`# The game in this folder (made by the Raspberry Pi Game Card Builder)\ngame = ${o.gameName}\n`));
 	zip.add('neogeo/gngeo_data.zip', await repackStored(new ZipReader(a.gngeoData), inflate));
 

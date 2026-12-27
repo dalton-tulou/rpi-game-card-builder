@@ -1,7 +1,8 @@
 #
 # Circle application Makefile. Invoked from the top-level Makefile, which
 # runs it in a copy of src/ per Pi model (build/obj/...) and passes SYSTEM,
-# STDLIB_DIR (circle-stdlib built for that model), AUDIO, PROFILE, and
+# STDLIB_DIR (circle-stdlib built for that model), AUDIO, PROFILE,
+#   SCALETEST, and
 #   SYSTEM=gb:     GAMBATTE_DIR, DMG_BOOT, CGB_BOOT, SGB_BOOT, AGB_BOOT
 #   SYSTEM=neogeo: GNGEO_DIR, GNGEO_PATCH
 #   SYSTEM=snes:   SNES9X_DIR, SNES9X_ASM (tools/snes9x-asm.ts)
@@ -12,7 +13,7 @@ include $(STDLIB_DIR)/Config.mk
 
 SYSTEM ?= gb
 
-OBJS = main.o kernel.o seriallog.o video.o audio.o input.o keymapmenu.o
+OBJS = main.o kernel.o seriallog.o video.o audio.o input.o keymapmenu.o linefilter.o
 ifeq ($(SYSTEM),neogeo)
 OBJS += neogeo/neogeo.o
 else ifeq ($(SYSTEM),snes)
@@ -120,6 +121,7 @@ CPPFLAGS += -DCONFIG_SNES=$(if $(filter snes,$(SYSTEM)),1,0)
 CPPFLAGS += -DCONFIG_MD=$(if $(filter md,$(SYSTEM)),1,0)
 CPPFLAGS += -DCONFIG_AUDIO=$(AUDIO_ID_$(AUDIO))
 CPPFLAGS += -DCONFIG_PROFILE=$(if $(filter 1,$(PROFILE)),1,0)
+CPPFLAGS += -DCONFIG_SCALETEST=$(if $(filter 1,$(SCALETEST)),1,0)
 
 # The FIQ stub does not save VFP registers on a Pi 1.
 profiler.o: CPPFLAGS += -mgeneral-regs-only

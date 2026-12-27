@@ -43,15 +43,16 @@ leaves the computer.
   loads much faster on the Pi.
 - The file name on the card can be changed; the page writes it into
   `gb/config.txt`, `neogeo/config.txt`, `snes/config.txt` or `md/config.txt`.
-- The picture on composite video (resize to fit or exact lines) sets
-  `border=` and `integer=` in `cmdline.txt`. The border's size can be set
-  from 0, which fills the screen, to 20 percent (6 unless changed), and the
-  width with exact lines (narrow, proportional, wide or exact pixels) sets
-  `picwidth=` to 75, 100, 133 or, for pixels 2 TV pixels wide, `2x`. Exact
-  lines can also use a 240p signal: `sdtv_mode=16` in `config.txt`. A
-  preview shows the picture on the TV screen to scale, with a circle in the
-  game next to a perfect one. It can also show what a TV's own 16:9 modes do
-  to it.
+- The picture on composite video (resize to fit or exact lines) sets `border=`
+  and `integer=` in `cmdline.txt`. The border's size can be set from 0, which
+  fills the screen, to 20 percent (6 unless changed), and the width with exact
+  lines (narrow, proportional or wide: 75, 100 or 133 % of the right one) sets
+  `picwidth=` in nanoseconds, such as `166.6ns`. The horizontal scaling method
+  "sharp" adds `sharp=1`, "blended" does not. Exact lines can also use a 240p
+  signal: `sdtv_mode=16` in `config.txt`. Exact lines, proportional, blended
+  and 240p are chosen from the start. A preview shows the picture on the TV screen to scale, with a
+  circle in the game next to a perfect one. It can also show what a TV's own
+  16:9 modes do to it.
 - `game-card.txt` on the card says which game it holds and which settings it
   was made with, and links to the project's home page. It is only for people:
   the kernels do not read it.
@@ -146,6 +147,7 @@ Copy `build/sdcard/*` to a FAT32-formatted SD card, then put the game in
 | `SYSTEM`      | `gb`, `neogeo`, `snes`, `md`   | `gb`               |
 | `AUDIO`       | `auto`, `hdmi`, `pwm`, `none`  | `auto` (headphone jack, plus HDMI with an HDMI display) |
 | `PROFILE`     | `0`, `1`                       | `0`                |
+| `SCALETEST`   | `0`, `1`                       | `0`                |
 | `MODELS`      | `1`, `2`, `3`, `4` (Circle's RASPPI) | `1 2 4`          |
 | `GAMBATTE_OPT` | compiler flags for libgambatte | `-O3 -fomit-frame-pointer` (`src/Makefile`) |
 
@@ -201,24 +203,24 @@ per-frame times for each part of the main loop every 5 s.
   border of 6 % of its size on each side, so the TV's bezel does not hide
   its edges. Set `border=N` (0 to 20, percent per side) in `cmdline.txt`
   to change it; HDMI always shows the whole picture.
-- **Integer scaling:** normally the picture is scaled to fit the border, so
-  on composite some of its rows get more TV lines than others. With
-  `integer=1` in `cmdline.txt` every row is exactly one line, and the width
-  follows in proportion. The border is then what is left over, so `border`
-  is ignored: the 224-row systems fill 93 % of the height, as the real
-  consoles do, but the Game Boy only 60 %. `picwidth=N` (50 to 200, default
-  100) then sets the width in percent of the right one. The picture never
-  gets wider than the screen: at `picwidth=133` all but the Game Boy stop
-  there. The signal has 720 pixels per line, so at most widths some of the
-  game's pixels get one more than others. `picwidth=Nx` gives each exactly
-  N: 1 to 4 for the Game Boy, 1 or 2 for the others. `2x` is closest to the
-  right proportions: 98 % of the right width for the Mega Drive, 89 % for
-  the Game Boy and Neo Geo, 78 % for the SNES. `3x` on the Game Boy is the
-  same as `picwidth=133`. The normal signal is interlaced (480i): the two
-  fields are half a line apart, so the picture may flicker a little.
-  `sdtv_mode=16` in `config.txt` gives 240p instead, where every field is
-  drawn on the same lines, as the real consoles do. Use it only with
-  `integer=1`: the other pictures have more than 240 rows, and would lose
+- **Integer scaling:** normally the picture is scaled to fit the border, so on
+  composite some of its rows get more TV lines than others. With `integer=1`
+  in `cmdline.txt` every row is exactly one line, and the width follows in
+  proportion. The border is then what is left over, so `border` is ignored:
+  the 224-row systems fill 93 % of the height, as the real consoles do, but
+  the Game Boy only 60 %. `picwidth=N` (50 to 200, default 100) then sets the
+  width in percent of the right one. What gets wider than the screen is cut
+  off, as much on each side: at `picwidth=133` that is about a fifth of the
+  picture on all but the Game Boy. The signal has 720 pixels per line, so at
+  most widths some of the game's pixels get one more than others.
+  `picwidth=Nx` gives each exactly N: 1 to 4 for the Game Boy, 1 or 2 for the
+  others. `2x` is closest to the right proportions: 98 % of the right width
+  for the Mega Drive, 89 % for the Game Boy and Neo Geo, 78 % for the SNES.
+  `3x` on the Game Boy is the same as `picwidth=133`. The normal signal is
+  interlaced (480i): the two fields are half a line apart, so the picture may
+  flicker a little. `sdtv_mode=16` in `config.txt` gives 240p instead, where
+  every field is drawn on the same lines, as the real consoles do. Use it only
+  with `integer=1`: the other pictures have more than 240 rows, and would lose
   some.
 - **Why the width cannot be scaled freely:** a TV line has no pixels of its
   own, since the beam sweeps across it continuously. The Pi's video output
@@ -226,12 +228,63 @@ per-frame times for each part of the main loop every 5 s.
   game can only change colour where one of them starts. At `picwidth=100` a
   Game Boy pixel should be 2.25 of them wide, so three out of four get 2 and
   the fourth gets 3, which shows as uneven columns, most of all when the
-  picture scrolls. Only a whole number (`picwidth=Nx`) makes them all equal.
-  The old consoles did not have this problem, as each sent its pixels at a
-  rate of its own; the Pi's firmware has no known setting for it. Blending
-  the colours where two pixels meet would even out the widths, but blur the
-  edges, so the picture is scaled without it (`scaling_kernel=8` in
-  `config.txt`).
+  picture scrolls. Only a whole number (`picwidth=Nx`) makes them all equal
+  with sharp edges (`scaling_kernel=8` in `config.txt`). The old consoles did
+  not have this problem, as each sent its pixels at a rate of its own; the
+  Pi's firmware has no known setting for it.
+- **Sharp and blended scaling:** `picwidth=Tns` with `integer=1` sets how long
+  each pixel of the game lasts, in nanoseconds with up to one decimal, from 75
+  to 400, and a picture wider than the screen is cut off here too. A SNES has
+  186.2, a Mega Drive 149.0 and a Neo Geo 166.7, which also gives the Game Boy
+  the right proportions. The widths are met within 1 %. The GPU resamples the
+  lines through a low-pass filter at 3.5 MHz, so the edges are softer, but
+  less of the picture gets mixed up with the NTSC signal's colours. With
+  `sharp=1` as well it only averages what each pixel of the signal covers, so
+  just the ones where two of the game's pixels meet get a mixed colour. Every
+  row is drawn twice: the firmware counts 480 lines even for 240p, and would
+  blur the rows as well if it had to scale them. The kernel gives the filter
+  to the firmware (the command `scaling_kernel`). If the firmware does not
+  accept it, `log.txt` says so, and the GPU averages repeated pixels instead
+  (method 2 below), which is slower.
+- **Comparing the scaling methods:** `make webapp SCALETEST=1` makes a
+  separate page, `build/webapp/game-card-builder-scaletest.html`, whose
+  cards can change the method on composite while the game runs: hold Select
+  (Backspace on a keyboard) and press right or left. The width stays the one
+  the card was made with, and the lines are always exact.
+  1. The nearest pixel: as `picwidth=100`.
+  2. Every pixel repeated until the framebuffer is over 1.5 times as wide as
+     the signal, for the GPU to shrink. That is meant to make it average.
+  3. Averaged by the CPU: what 2 should look like if the firmware averages.
+  4. Low-pass filter at 5 MHz, by the CPU. It leaves faint outlines next to
+     sharp edges, which are lost where they would be darker than black, so a
+     single bright pixel on black can vary by up to 7 % (1 % with 3).
+  5. Low-pass filter at 3.5 MHz, by the CPU: softer, but less of the picture
+     gets mixed up with the NTSC signal's colours.
+  6. Exact pixels: as the closest `picwidth=Nx`.
+  7. PPF, the GPU's normal resampling, with a bicubic filter: even columns,
+     but the softest edges of the GPU's methods.
+  8. PPF with every pixel repeated first, as often as fits in 1080 pixels:
+     as 7, with sharper edges.
+  9. As 4, by the GPU's PPF: costs the CPU nothing.
+  10. As 5, by the GPU's PPF.
+  11. As 9, with every row drawn twice. The firmware counts 480 lines even
+      for 240p, so with 240 rows it also scales the height, and the filter
+      then blurs the rows of 7 to 10.
+  12. As 10, with every row drawn twice: this is `picwidth=166.6ns`,
+      Blended on the builder page.
+  13. As 7, with every row drawn twice.
+  14. As 8, with every row drawn twice.
+  15. What 2 and 3 are meant to look like, by the GPU's PPF, with every row
+      drawn twice: this is `sharp=1` as well, Sharp on the builder page.
+
+  7 to 15 change the GPU's filter while the kernel runs (the firmware
+  command `scaling_kernel`) and the others change it back. The label says
+  "FILTER NOT SET" if the firmware does not accept it. `log.txt` on the card
+  has what the firmware answered at the start.
+
+  The name is shown for 4 seconds, with the number of screen refreshes that
+  came without a new picture since the change. On a Pi 1, 3 to 5 are too slow
+  for a SNES game, and 2 is in heavy scenes.
 - **Sound:** the 3.5 mm headphone jack always, and HDMI as well when the
   display is on HDMI (`AUDIO=auto`). With HDMI in use both run at 48 kHz,
   else the jack runs at 32 kHz. `AUDIO=hdmi` or `AUDIO=pwm` picks only one.

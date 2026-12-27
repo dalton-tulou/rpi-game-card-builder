@@ -83,7 +83,12 @@ public:
 	void UpdateDevices (void);
 
 	// Bit mask of TInputButton currently pressed (gamepad OR keyboard).
-	unsigned GetKeys (void) const	{ return m_nGamePadKeys | m_nKeyboardKeys; }
+	unsigned GetKeys (void) const	{ return (m_nGamePadKeys | m_nKeyboardKeys) & ~m_nHidden; }
+
+	// With SCALETEST=1: the step to another scaling method that Select with
+	// left or right asks for (-1, 0 or 1). Hides left and right from the
+	// game while Select is held. Call once per frame.
+	int PollScalingStep (void);
 
 	// A gamepad is attached that has no keymap yet (the button setup
 	// should run)
@@ -122,6 +127,8 @@ private:
 
 	volatile unsigned m_nGamePadKeys;
 	volatile unsigned m_nKeyboardKeys;
+	unsigned m_nHidden;			// keys GetKeys() leaves out
+	unsigned m_nScalingKeys;		// as PollScalingStep() last saw them
 	volatile boolean m_bGamePadReported;	// logged its first report
 	boolean m_bGamePadKnown;		// Circle knows its button layout
 	unsigned m_nGamePadID;

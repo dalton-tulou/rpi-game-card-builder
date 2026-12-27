@@ -29,6 +29,24 @@ CKernel::~CKernel (void)
 {
 }
 
+// "186.2ns" with the unit "ns" gives 1862; 0 if it is anything else
+static unsigned ParseTenths (const char *pString, const char *pUnit)
+{
+	unsigned nValue = 0;
+	unsigned nDigits = 0;
+	for (; '0' <= *pString && *pString <= '9' && nDigits < 4; pString++, nDigits++)
+	{
+		nValue = nValue * 10 + (*pString - '0');
+	}
+	nValue *= 10;
+	if (nDigits != 0 && pString[0] == '.' && '0' <= pString[1] && pString[1] <= '9')
+	{
+		nValue += pString[1] - '0';
+		pString += 2;
+	}
+	return nDigits != 0 && strcmp (pString, pUnit) == 0 ? nValue : 0;
+}
+
 boolean CKernel::Initialize (void)
 {
 	// Three blinks of the ACT LED: the kernel was loaded and is running.
@@ -80,6 +98,9 @@ boolean CKernel::Initialize (void)
 	// integer=1: one TV line per row of the picture instead (composite only),
 	// picwidth=<percent> of the right width then (default 100), or
 	// picwidth=<N>x for pixels exactly N (1 to 9) of the signal's 720 wide.
+	// picwidth=<T>ns for pixels that last T ns of the TV line, with up to one
+	// decimal (186.2ns), with a low-pass filter over them, or with sharp=1 only averaged
+	// where they meet.
 	// Not "width": Circle takes that and other names itself (koptions.cpp)
 	const char *pWidth = m_Options.GetAppOptionString ("picwidth", "");
 	unsigned nPixelWidth = 0;
@@ -89,7 +110,9 @@ boolean CKernel::Initialize (void)
 	}
 	if (!m_Video.Initialize (m_Options.GetAppOptionDecimal ("border", 6),
 				 m_Options.GetAppOptionDecimal ("integer", 0) == 1,
-				 m_Options.GetAppOptionDecimal ("picwidth", 100), nPixelWidth))
+				 m_Options.GetAppOptionDecimal ("picwidth", 100), nPixelWidth,
+				 ParseTenths (pWidth, "ns"),
+				 m_Options.GetAppOptionDecimal ("sharp", 0) == 1))
 	{
 		return FALSE;
 	}
@@ -247,6 +270,14 @@ void CKernel::Run (void)
 			Report = {};
 			continue;
 		}
+
+#if CONFIG_SCALETEST
+		int nStep = m_Input.PollScalingStep ();
+		if (nStep != 0)
+		{
+			m_Video.ChangeScaling (nStep);
+		}
+#endif
 
 		unsigned t1 = m_Timer.GetClockTicks ();
 		m_Emulator.RunFrame ();

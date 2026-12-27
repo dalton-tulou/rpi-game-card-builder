@@ -22,6 +22,7 @@
 #   AUDIO        auto | hdmi | pwm | none  (auto: headphone jack, plus HDMI
 #                with an HDMI display; HDMI vs composite video is detected)
 #   PROFILE      0 | 1             (1 = write a CPU profile to SD:/profile.txt)
+#   SCALETEST    0 | 1             (1 = Select with left/right changes the scaling method)
 #   MODELS       1 2 4             (Circle's RASPPI: 1 = Pi 1 and Zero, 2 = Pi 2, 3
 #                                   and Zero 2, 4 = Pi 4; kernel.img, kernel7.img,
 #                                   kernel7l.img, which the firmware picks from)
@@ -61,7 +62,8 @@ KERNEL_NAME_3 := kernel8-32
 KERNEL_NAME_4 := kernel7l
 
 # Everything that changes the kernel, apart from the model
-VARIANT     := $(SYSTEM)-$(AUDIO)$(if $(filter 1,$(PROFILE)),-profile)
+TEST_SUFFIX := $(if $(filter 1,$(SCALETEST)),-scaletest)
+VARIANT     := $(SYSTEM)-$(AUDIO)$(if $(filter 1,$(PROFILE)),-profile)$(TEST_SUFFIX)
 # The kernels of one variant, under their Circle names
 KERNEL_DIR  := $(BUILD)/kernels/$(VARIANT)
 
@@ -187,8 +189,9 @@ check-options:
 	@case "$(SYSTEM)" in gb|neogeo|snes|md) ;; *) echo "SYSTEM must be gb, neogeo, snes or md (got '$(SYSTEM)')"; exit 1;; esac
 	@case "$(AUDIO)" in auto|hdmi|pwm|none) ;; *) echo "AUDIO must be auto, hdmi, pwm or none (got '$(AUDIO)')"; exit 1;; esac
 	@case "$(PROFILE)" in 0|1) ;; *) echo "PROFILE must be 0 or 1 (got '$(PROFILE)')"; exit 1;; esac
+	@case "$(SCALETEST)" in 0|1) ;; *) echo "SCALETEST must be 0 or 1 (got '$(SCALETEST)')"; exit 1;; esac
 	@for m in $(MODELS); do case "$$m" in 1|2|3|4) ;; *) echo "MODELS must be from 1 2 3 4 (got '$$m')"; exit 1;; esac; done
-	@echo "SYSTEM=$(SYSTEM), AUDIO=$(AUDIO), PROFILE=$(PROFILE), MODELS=$(MODELS)"
+	@echo "SYSTEM=$(SYSTEM), AUDIO=$(AUDIO), PROFILE=$(PROFILE), SCALETEST=$(SCALETEST), MODELS=$(MODELS)"
 
 # ---------------------------------------------------------------------------
 # Kernel
@@ -214,7 +217,7 @@ kernel-model: $(STDLIB_ROOT)/pi$(MODEL)/.fatfs-patched | $(TOOLCHAIN_DEP)
 		--exclude '/gngeo/' --exclude '/snes9x/' --exclude '/picodrive/' $(TOP)/src/ $(OBJ_DIR)/
 	@echo "  Pi model $(MODEL): $(KERNEL_NAME_$(MODEL)).img ($(VARIANT))"
 	$(MAKE) -C $(OBJ_DIR) SYSTEM=$(SYSTEM) STDLIB_DIR="$(STDLIB_ROOT)/pi$(MODEL)" \
-		$(KERNEL_ARGS_$(SYSTEM)) AUDIO="$(AUDIO)" PROFILE="$(PROFILE)"
+		$(KERNEL_ARGS_$(SYSTEM)) AUDIO="$(AUDIO)" PROFILE="$(PROFILE)" SCALETEST="$(SCALETEST)"
 	cp $(OBJ_DIR)/$(KERNEL_NAME_$(MODEL)).img $(OBJ_DIR)/$(KERNEL_NAME_$(MODEL)).elf $(KERNEL_DIR)/
 
 # ---------------------------------------------------------------------------
@@ -295,12 +298,12 @@ webapp: firmware check-node
 	$(MAKE) SYSTEM=md kernel
 	@[ -d $(WEBAPP_SRC)/node_modules/esbuild ] || (cd $(WEBAPP_SRC) && $(NPM) install --omit=dev)
 	$(RUN_TS) $(WEBAPP_SRC)/build.ts --src $(WEBAPP_SRC) \
-		--out $(WEBAPP)/game-card-builder.html \
-		--gb-kernels $(BUILD)/kernels/gb-$(AUDIO) --neogeo-kernels $(BUILD)/kernels/neogeo-$(AUDIO) \
-		--snes-kernels $(BUILD)/kernels/snes-$(AUDIO) --md-kernels $(BUILD)/kernels/md-$(AUDIO) \
+		--out $(WEBAPP)/game-card-builder$(TEST_SUFFIX).html --scaletest $(SCALETEST) \
+		--gb-kernels $(BUILD)/kernels/gb-$(AUDIO)$(TEST_SUFFIX) --neogeo-kernels $(BUILD)/kernels/neogeo-$(AUDIO)$(TEST_SUFFIX) \
+		--snes-kernels $(BUILD)/kernels/snes-$(AUDIO)$(TEST_SUFFIX) --md-kernels $(BUILD)/kernels/md-$(AUDIO)$(TEST_SUFFIX) \
 		--boot $(BOOT_DIR) --boot-files "$(BOOT_FILES)" --config-txt $(TOP)/sdcard/config.txt \
 		--gngeo-data $(GNGEO_DIR)/gngeo/gngeo.dat/gngeo_data.zip
-	@echo "Open build/webapp/game-card-builder.html in a browser. Do not share it (see README)."
+	@echo "Open build/webapp/game-card-builder$(TEST_SUFFIX).html in a browser. Do not share it (see README)."
 
 # Type-checks the TypeScript tools and the page's script (installs
 # TypeScript in tools/webapp the first time)

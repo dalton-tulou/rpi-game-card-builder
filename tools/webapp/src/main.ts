@@ -5,7 +5,7 @@ import { detectDriver, type Driver, isBiosRegion } from './drivers.ts';
 import { type GBHeader, MAX_ROM_SIZE, parseGBHeader } from './gb.ts';
 import { MAX_MD_ROM_SIZE, type MDHeader, parseMDHeader } from './md.ts';
 import { type Assets, type CardInfo, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName, type TVOptions, type Width } from './pack.ts';
-import { maxPixelWidth, onTV, screenLayout, type TVMode } from './screen.ts';
+import { onTV, screenLayout, type TVMode } from './screen.ts';
 import { MAX_SNES_ROM_SIZE, parseSNESHeader, type SNESHeader } from './snes.ts';
 import { baseName, browserInflate, isZip, ZipError, ZipReader } from './zip.ts';
 
@@ -217,15 +217,6 @@ function render() {
 	show('build-panel', game !== null);
 	show('bios-panel', game?.kind === 'neogeo');
 	show('gb-system-option', game?.kind === 'gb');
-	if (game) {
-		// As wide as fits differs between the systems; two is closest to the
-		// right proportions on all of them
-		const max = maxPixelWidth(game.kind);
-		const field = $<HTMLInputElement>('pixel-width');
-		field.max = String(max);
-		if (!field.checkValidity()) field.value = '2';
-		$('pixel-max').textContent = String(max);
-	}
 	updatePreview();
 	if (!game) return;
 
@@ -296,9 +287,8 @@ function renderBios(driver: Driver) {
 
 /** The label of the number field in use that has no valid value, if any */
 function invalidTVField(): string | undefined {
-	const id = checked('picture') === 'border' ? 'border-size' : checked('width') === 'exact' ? 'pixel-width' : null;
-	if (id === null || $<HTMLInputElement>(id).checkValidity()) return undefined;
-	return document.querySelector(`label[for=${id}]`)?.textContent?.toLowerCase();
+	if (checked('picture') !== 'border' || $<HTMLInputElement>('border-size').checkValidity()) return undefined;
+	return document.querySelector('label[for=border-size]')?.textContent?.toLowerCase();
 }
 
 function ready(): boolean {
@@ -346,7 +336,7 @@ function tvOptions(): TVOptions {
 		picture: checked('picture') as Picture,
 		border: $<HTMLInputElement>('border-size').valueAsNumber,
 		width: checked('width') as Width,
-		pixelWidth: $<HTMLInputElement>('pixel-width').valueAsNumber,
+		blended: checked('scaling') === 'blended',
 		progressive: checked('signal') === '240p',
 	};
 }
@@ -362,7 +352,7 @@ function updatePreview() {
 		? `Check the ${invalid}`
 		: tv.picture === 'border'
 			? `${chosen('picture')}, ${tv.border} % border`
-			: `${chosen('picture')}, ${chosen('width')?.toLowerCase()}${tv.width === 'exact' ? ` (${tv.pixelWidth})` : ' width'}, ${chosen('signal')}`;
+			: `${chosen('picture')}, ${chosen('width')?.toLowerCase()} width, ${chosen('scaling')?.toLowerCase()}, ${chosen('signal')}`;
 	$('tv-summary').className = invalid ? 'warn' : 'muted';
 	if (!game || invalid) return;
 	const l = screenLayout(game.kind, tv);
@@ -383,7 +373,8 @@ function updatePreview() {
 	const off = Math.round(100 * seen.stretch) - 100;
 	const shape = off === 0 ? 'Circles in the game are round' : `Circles in the game are ${Math.abs(off)} % too ${off < 0 ? 'narrow' : 'wide'}`;
 	const cut = seen.cut > 0 ? `${percent(seen.cut / 2)} of the picture is cut off at the top, and as much at the bottom. ` : '';
-	$('preview-text').textContent = `The picture fills ${percent(l.width)} of the screen's width and ${percent(Math.min(seen.height, 1))} of its height. ${cut}${shape}.`;
+	const sides = l.width > 1 ? `${percent((1 - 1 / l.width) / 2)} of the picture is cut off on the left, and as much on the right. ` : '';
+	$('preview-text').textContent = `The picture fills ${percent(Math.min(l.width, 1))} of the screen's width and ${percent(Math.min(seen.height, 1))} of its height. ${cut}${sides}${shape}.`;
 }
 
 function cardInfo(g: Game): CardInfo {
@@ -488,20 +479,18 @@ dropZone('bios-drop', 'bios-input', (files) => void dropBios(files));
 $('build').addEventListener('click', () => void buildZip());
 $('file-name').addEventListener('input', updateBuild);
 $('tv-mode').addEventListener('change', updatePreview);
-for (const id of ['border-size', 'pixel-width']) {
-	$(id).addEventListener('input', () => {
-		updatePreview();
-		updateBuild();
-	});
-}
+$('border-size').addEventListener('input', () => {
+	updatePreview();
+	updateBuild();
+});
 function pictureChanged() {
 	show('border-option', checked('picture') === 'border');
 	show('width-option', checked('picture') === 'lines');
 	show('signal-option', checked('picture') === 'lines');
-	show('pixel-option', checked('picture') === 'lines' && checked('width') === 'exact');
+	show('scaling-option', checked('picture') === 'lines');
 	updatePreview();
 	updateBuild();
 }
-for (const r of document.querySelectorAll('input[name=picture], input[name=width], input[name=signal]')) r.addEventListener('change', pictureChanged);
+for (const r of document.querySelectorAll('input[name=picture], input[name=width], input[name=scaling], input[name=signal]')) r.addEventListener('change', pictureChanged);
 pictureChanged(); // the browser may have kept the choice over a reload
 render();

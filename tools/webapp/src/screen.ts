@@ -2,9 +2,12 @@
 // the page's preview. Follows CVideo::Initialize() in src/video.cpp: change
 // them together.
 
-import { type TVOptions, WIDTH_PERCENT } from './pack.ts';
+import type { TVOptions } from './pack.ts';
 
 export type System = 'gb' | 'neogeo' | 'snes' | 'md';
+
+/** The picture's width with exact lines, in percent of the right one */
+export const WIDTH_PERCENT = { narrow: 75, proportional: 100, wide: 133 };
 
 /** SCREEN_WIDTH, SCREEN_HEIGHT and SCREEN_PIXEL_W:H of src/video.h */
 const SCREENS: Record<System, { width: number; height: number; pixelW: number; pixelH: number }> = {
@@ -14,6 +17,8 @@ const SCREENS: Record<System, { width: number; height: number; pixelW: number; p
 	md: { width: 320, height: 224, pixelW: 32, pixelH: 35 },
 };
 
+/** How long one TV pixel lasts, in ns: they are sent at 13.5 MHz */
+const COLUMN_TIME = 1000 / 13.5;
 /** The TV pixels per line, and the lines of one field */
 const COLUMNS = 720;
 const FIELD_LINES = 240;
@@ -22,30 +27,39 @@ export interface Layout {
 	/** The framebuffer, which the GPU stretches to the whole screen */
 	fbWidth: number;
 	fbHeight: number;
-	/** The picture's size as a fraction of the screen's */
+	/** The picture's size as a fraction of the screen's; a width over 1 is cut off at the sides */
 	width: number;
 	height: number;
 	/** How wide things look next to the right proportions: 1 = right */
 	stretch: number;
 }
 
-/** How many TV pixels wide the game's pixels can be */
-export const maxPixelWidth = (system: System) => Math.floor(COLUMNS / SCREENS[system].width);
+/** How long the game's pixels last with exact lines, in ns with one decimal:
+ * what gives the width asked for */
+export function pixelTime(system: System, width: keyof typeof WIDTH_PERCENT): number {
+	const s = SCREENS[system];
+	const pixels = (FIELD_LINES * 4 * s.pixelH) / (3 * s.pixelW); // of the right shape, across the screen
+	const line = COLUMNS * COLUMN_TIME;
+	return Math.floor(((line / pixels) * WIDTH_PERCENT[width]) / 10) / 10;
+}
 
 const roundEven = (num: number, denom: number) => Math.floor((2 * num + denom) / (2 * denom)) & ~1;
 
 export function screenLayout(system: System, tv: TVOptions): Layout {
 	const s = SCREENS[system];
 	const lines = tv.picture === 'lines';
-	const exact = lines && tv.width === 'exact';
-	const widthPercent = lines && tv.width !== 'exact' ? WIDTH_PERCENT[tv.width] : 100;
 	const percent = 100 - 2 * (tv.picture === 'border' ? tv.border : 0);
 
 	const fbHeight = lines ? FIELD_LINES : roundEven(s.height * 100, percent);
-	let fbWidth = roundEven(fbHeight * 4 * s.pixelH * 100, 3 * s.pixelW * widthPercent);
-	if (exact) fbWidth = Math.floor(COLUMNS / Math.min(tv.pixelWidth, maxPixelWidth(system)));
-	fbWidth = Math.max(fbWidth, s.width, roundEven(s.width * 100, percent));
-	if (!exact) fbWidth = (fbWidth + (lines ? 4 : 7)) & ~7;
+	let fbWidth: number;
+	if (lines) {
+		// The picture may be wider than the screen, and is then cut off. (The
+		// kernel draws every row twice, which looks the same here.)
+		fbWidth = roundEven(COLUMNS * COLUMN_TIME, pixelTime(system, tv.width));
+	} else {
+		fbWidth = Math.max(roundEven(fbHeight * 4 * s.pixelH, 3 * s.pixelW), s.width, roundEven(s.width * 100, percent));
+		fbWidth = (fbWidth + 7) & ~7;
+	}
 
 	return {
 		fbWidth,

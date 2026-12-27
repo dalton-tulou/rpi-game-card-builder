@@ -155,6 +155,8 @@ CInput::CInput (void)
 	m_pKeyboard (nullptr),
 	m_nGamePadKeys (0),
 	m_nKeyboardKeys (0),
+	m_nHidden (0),
+	m_nScalingKeys (0),
 	m_bGamePadReported (FALSE),
 	m_bGamePadKnown (FALSE),
 	m_nGamePadID (0),
@@ -209,6 +211,19 @@ void CInput::UpdateDevices (void)
 			CLogger::Get ()->Write (FromInput, LogNotice, "Keyboard attached");
 		}
 	}
+}
+
+int CInput::PollScalingStep (void)
+{
+	unsigned nKeys = m_nGamePadKeys | m_nKeyboardKeys;
+	unsigned nPressed = nKeys & ~m_nScalingKeys;
+	m_nScalingKeys = nKeys;
+	m_nHidden = nKeys & InputSelect ? InputLeft | InputRight : 0;
+	if (!(nKeys & InputSelect))
+	{
+		return 0;
+	}
+	return nPressed & InputRight ? 1 : nPressed & InputLeft ? -1 : 0;
 }
 
 boolean CInput::NeedsKeyMap (void) const

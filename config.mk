@@ -17,6 +17,10 @@ SYSTEM ?= gb
 
 PROFILE ?= 0
 
+# 1 = kernels that can change the horizontal scaling method on composite video
+# while the game runs, to compare them: Select with left or right
+SCALETEST ?= 0
+
 # Raspberry Pi models to build kernels for (Circle's RASPPI), all of which go
 # on the SD card; the firmware starts the one for the Pi it runs on:
 #   1  kernel.img    Pi 1 (A, B, A+, B+), Zero, Zero W

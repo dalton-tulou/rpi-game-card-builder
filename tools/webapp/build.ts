@@ -6,6 +6,7 @@
 //                  --md-kernels <dir>  (kernel*.img in each)
 //                  --boot <firmware dir> --boot-files "<names>"
 //                  --config-txt <file> --gngeo-data <zip>
+//                  [--scaletest 1]  (says how the test kernels are used)
 //
 // The kernels may not be distributed (see README), so neither may this file.
 
@@ -15,6 +16,13 @@ import { dirname, join } from 'path';
 import { gzipSync, inflateRawSync } from 'zlib';
 import { parseDrv, type Driver } from './src/drivers.ts';
 import { ZipReader } from './src/zip.ts';
+
+/** For the page with the kernels of SCALETEST=1 */
+const SCALETEST_NOTE = `	<p class="panel"><strong>Test build.</strong> On composite video, hold Select and press left or right in the game
+	(Backspace and the arrow keys on a keyboard) to change the horizontal scaling method. Its name is shown for a few
+	seconds, with how many screen refreshes came without a new picture since the change. The picture is always drawn
+	with exact lines, at the width chosen here.</p>
+`;
 
 function args(): Record<string, string> {
 	const out: Record<string, string> = {};
@@ -87,6 +95,7 @@ async function main() {
 	const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 	const html = template
 		.replace('<!--BUILT-->', stamp)
+		.replace('<!--NOTE-->\n', a.scaletest === '1' ? SCALETEST_NOTE : '')
 		.replace('<!--ASSETS-->', () => assets +
 			`<script type="application/json" id="drivers">${escapeScript(JSON.stringify(driverList))}</script>`)
 		.replace('<!--SCRIPT-->', () => `<script>${escapeScript(script.outputFiles[0].text)}</script>`);

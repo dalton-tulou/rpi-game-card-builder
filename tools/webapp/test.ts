@@ -15,7 +15,7 @@ import { detectDriver, type Driver, parseDrv } from './src/drivers.ts';
 import { parseGBHeader } from './src/gb.ts';
 import { parseMDHeader } from './src/md.ts';
 import { type Assets, concat, HOME_PAGE, type Picture, type Width, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, safeFileName } from './src/pack.ts';
-import { maxPixelWidth, onTV, screenLayout, type System } from './src/screen.ts';
+import { onTV, pixelTime, screenLayout, type System } from './src/screen.ts';
 import { parseSNESHeader } from './src/snes.ts';
 import { crc32, type Inflate, ZipReader } from './src/zip.ts';
 
@@ -137,14 +137,14 @@ async function main() {
 	const info = { title: 'TEST TITLE', made: '2026-01-02 03:04', builder: '2026-01-01 00:00' };
 	const card = async (r: ZipReader) => new TextDecoder().decode(await r.read(r.entries.find((e) => e.name === 'game-card.txt')!, inflate));
 	const says = (text: string, ...lines: string[]) => lines.every((l) => text.split('\n').some((t) => t.replace(/: +/, ': ') === l));
-	const exact = new ZipReader(concat(packGB(assets, { info, rom, romName: 'x.gb', system: 'dmg', picture: 'lines', border: 6, width: 'exact', pixelWidth: 3, progressive: false })));
-	const ecmd = new TextDecoder().decode(await exact.read(exact.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
-	check('cmdline.txt with exact lines, exact pixels', ecmd.includes('border=0 integer=1 picwidth=3x\n'));
-	check('game-card.txt with exact pixels', says(await card(exact), 'System: Game Boy', 'Width: exact pixels, 3 TV pixels each', 'Signal: 480i'));
+	const soft = new ZipReader(concat(packSNES(assets, { info, rom: snesRom(), romName: 'x.sfc', picture: 'lines', border: 6, width: 'proportional', blended: true, progressive: false })));
+	const tcmd = new TextDecoder().decode(await soft.read(soft.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
+	check('cmdline.txt with exact lines, blended', tcmd.includes('border=0 integer=1 picwidth=190.4ns\n'));
+	check('game-card.txt with blended scaling', says(await card(soft), 'Width: proportional', 'Scaling: blended (190.4 ns per pixel)'));
 
 	// Game Boy card
 	const gbZip = join(out, 'sdcard-gb.zip');
-	writeFileSync(gbZip, concat(packGB(assets, { info, rom, romName: 'test rom.gb', system: 'cgb', picture: 'lines', border: 6, width: 'wide', pixelWidth: 2, progressive: true })));
+	writeFileSync(gbZip, concat(packGB(assets, { info, rom, romName: 'test rom.gb', system: 'cgb', picture: 'lines', border: 6, width: 'wide', blended: false, progressive: true })));
 	check('Game Boy card zip passes unzip -t', unzipTest(gbZip));
 	const gbr = new ZipReader(readFileSync(gbZip));
 	check('card has the firmware and every kernel', ['bootcode.bin', 'start.elf', 'fixup.dat', 'start4.elf', 'fixup4.dat', 'armstub7-rpi4.bin', 'kernel.img', 'kernel7.img', 'kernel7l.img', 'cmdline.txt'].every((n) => gbr.entries.some((e) => e.name === n)));
@@ -156,7 +156,7 @@ async function main() {
 	const cfg240 = await bootCfg(gbr);
 	check('config.txt with 240p: only sdtv_mode changed', (cfg240.match(/^sdtv_mode=.*$/gm) ?? []).join() === 'sdtv_mode=16' &&
 		cfg240.replace(/^# 16 = .*\nsdtv_mode=16$/m, '#sdtv_mode=2') === baseCfg);
-	check('cmdline.txt with exact lines, wide', cmd.includes('border=0 integer=1 picwidth=133\n'));
+	check('cmdline.txt with exact lines, wide', cmd.includes('border=0 integer=1 picwidth=221.6ns sharp=1\n'));
 	const gcard = await card(gbr);
 	check('game-card.txt', says(gcard, HOME_PAGE, 'Title: TEST TITLE', 'System: Game Boy Color', 'File: gb/test rom.gb', `CRC-32: ${crc32(rom).toString(16).padStart(8, '0')}`,
 		'Picture: exact lines', 'Width: wide (133 %)', 'Signal: 240p', 'Made: 2026-01-02 03:04'), `\n${gcard}`);
@@ -175,7 +175,7 @@ async function main() {
 
 	// SNES card
 	const snesZip = join(out, 'sdcard-snes.zip');
-	writeFileSync(snesZip, concat(packSNES(assets, { info, rom: snesRom(), romName: 'test game.sfc', picture: 'border', border: 9, width: 'wide', pixelWidth: 2, progressive: true })));
+	writeFileSync(snesZip, concat(packSNES(assets, { info, rom: snesRom(), romName: 'test game.sfc', picture: 'border', border: 9, width: 'wide', blended: false, progressive: true })));
 	check('SNES card zip passes unzip -t', unzipTest(snesZip));
 	const sr = new ZipReader(readFileSync(snesZip));
 	const sk = await sr.read(sr.entries.find((e) => e.name === 'kernel.img')!, inflate);
@@ -201,7 +201,7 @@ async function main() {
 
 	// Mega Drive card
 	const mdZip = join(out, 'sdcard-md.zip');
-	writeFileSync(mdZip, concat(packMD(assets, { info, rom: mdRom(), romName: 'test game.md', picture: 'lines', border: 6, width: 'narrow', pixelWidth: 2, progressive: false })));
+	writeFileSync(mdZip, concat(packMD(assets, { info, rom: mdRom(), romName: 'test game.md', picture: 'lines', border: 6, width: 'narrow', blended: false, progressive: false })));
 	check('Mega Drive card zip passes unzip -t', unzipTest(mdZip));
 	const mr = new ZipReader(readFileSync(mdZip));
 	const mk = await mr.read(mr.entries.find((e) => e.name === 'kernel.img')!, inflate);
@@ -209,8 +209,8 @@ async function main() {
 	const mCfg = new TextDecoder().decode(await mr.read(mr.entries.find((e) => e.name === 'md/config.txt')!, inflate));
 	const mcmd = new TextDecoder().decode(await mr.read(mr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
 	check('config.txt unchanged with 480i', (await bootCfg(mr)) === baseCfg);
-	check('cmdline.txt with exact lines, narrow', mcmd.includes('border=0 integer=1 picwidth=75\n'));
-	check('Mega Drive game-card.txt', says(await card(mr), 'System: Mega Drive', 'File: md/test game.md', 'Width: narrow (75 %)'));
+	check('cmdline.txt with exact lines, narrow', mcmd.includes('border=0 integer=1 picwidth=114.2ns sharp=1\n'));
+	check('Mega Drive game-card.txt', says(await card(mr), 'System: Mega Drive', 'File: md/test game.md', 'Width: narrow (75 %)', 'Scaling: sharp (114.2 ns per pixel)'));
 	check('md/config.txt', /^rom = test game\.md$/m.test(mCfg) && mr.entries.some((e) => e.name === 'md/test game.md'));
 
 	// The kernel never sees an option whose name Circle uses itself
@@ -220,32 +220,50 @@ async function main() {
 	const kernel = names('src/kernel.cpp', /GetAppOption\w+ \("(\w+)"/g);
 	const clash = [...kernel].filter((n) => circle.has(n));
 	check("the kernel's options are not Circle's", circle.has('logdev') && kernel.has('border') && clash.length === 0, clash.join());
-	const unread = [cmd, ecmd, scmd, readFileSync(join(repo, 'sdcard/cmdline.txt'), 'utf8')].flatMap((c) => c.trim().split(' ')).map((o) => o.split('=')[0]).filter((n) => !kernel.has(n) && n !== 'logdev' && n !== 'loglevel');
+	const unread = [cmd, tcmd, scmd, readFileSync(join(repo, 'sdcard/cmdline.txt'), 'utf8')].flatMap((c) => c.trim().split(' ')).map((o) => o.split('=')[0]).filter((n) => !kernel.has(n) && n !== 'logdev' && n !== 'loglevel');
 	check('every option in cmdline.txt is read', unread.length === 0, unread.join());
 
+	const html = readFileSync(join(repo, 'tools/webapp/src/page.html'), 'utf8');
+	const preset = [...html.matchAll(/name="(picture|width|scaling|signal)" value="(\w+)" checked/g)].map((m) => `${m[1]}=${m[2]}`).join(' ');
+	check('what is chosen from the start', preset === 'picture=lines width=proportional scaling=blended signal=240p', preset);
+	check('no exact pixels on the page', !/pixel-width|value="exact"/.test(html));
+
 	// The preview's geometry: framebuffer sizes that src/video.cpp gives
-	const fb = (system: System, picture: Picture, border: number, width: Width, pixelWidth = 2) => {
-		const l = screenLayout(system, { picture, border, width, pixelWidth, progressive: false });
+	const fb = (system: System, picture: Picture, border: number, width: Width, blended = false) => {
+		const l = screenLayout(system, { picture, border, width, blended, progressive: false });
 		return `${l.fbWidth}x${l.fbHeight}`;
 	};
 	const systems: System[] = ['gb', 'neogeo', 'snes', 'md'];
 	const sizes = (picture: Picture, border: number, width: Width) => systems.map((s) => fb(s, picture, border, width)).join(' ');
 	check('preview: resize to fit', sizes('border', 6, 'proportional') === '224x164 344x254 296x254 376x254', sizes('border', 6, 'proportional'));
 	check('preview: border 0', sizes('border', 0, 'proportional') === '192x144 304x224 264x224 328x224', sizes('border', 0, 'proportional'));
-	check('preview: proportional width', sizes('lines', 6, 'proportional') === '320x240 320x240 280x240 352x240', sizes('lines', 6, 'proportional'));
-	check('preview: narrow', sizes('lines', 6, 'narrow') === '424x240 424x240 376x240 464x240', sizes('lines', 6, 'narrow'));
-	check('preview: wide', sizes('lines', 6, 'wide') === '240x240 304x240 256x240 320x240', sizes('lines', 6, 'wide'));
-	check('preview: exact pixels', sizes('lines', 6, 'exact') === '360x240 360x240 360x240 360x240', sizes('lines', 6, 'exact'));
+	check('preview: proportional width', sizes('lines', 6, 'proportional') === '320x240 320x240 280x240 350x240', sizes('lines', 6, 'proportional'));
+	check('preview: narrow', sizes('lines', 6, 'narrow') === '426x240 426x240 372x240 466x240', sizes('lines', 6, 'narrow'));
+	check('preview: wide', sizes('lines', 6, 'wide') === '240x240 240x240 210x240 262x240', sizes('lines', 6, 'wide'));
 
-	check('preview: Game Boy pixels 1, 3 and 4 wide', [1, 3, 4].map((n) => fb('gb', 'lines', 6, 'exact', n)).join(' ') === '720x240 240x240 180x240');
-	check('widest pixels', systems.map(maxPixelWidth).join(' ') === '4 2 2 2');
+	const widths = ['narrow', 'proportional', 'wide'] as const;
+	const times = widths.map((w) => systems.map((s) => pixelTime(s, w)).join(' ')).join(', ');
+	check('pixel times', times === '125 125 142.8 114.2, 166.6 166.6 190.4 152.3, 221.6 221.6 253.3 202.6', times);
+	const right = systems.map((s) => pixelTime(s, 'proportional'));
+	check('technical description: pixel times', right[0] === right[1] && html.replace(/\s+/g, ' ').includes(`${right[0]} ns for the Game Boy and Neo Geo, ${right[2]} ns for the SNES and ${right[3]} ns for the Mega Drive`));
+	// As wide as without
+	const off = systems.flatMap((system) => widths.filter((width) => {
+		const layout = (blended: boolean) => screenLayout(system, { picture: 'lines', border: 6, width, blended, progressive: false });
+		const l = layout(true);
+		return Math.abs(l.stretch / layout(false).stretch - 1) > 0.015;
+	}).map((width) => `${system} ${width}`));
+	check('preview: blended is as wide as sharp', off.length === 0, off.join());
+	check('preview: resize to fit ignores blended', fb('gb', 'border', 6, 'proportional', true) === '224x164');
+	const over = (['proportional', 'wide'] as const).map((w) => systems.map((s) => [false, true].map((blended) =>
+		Math.round(100 * screenLayout(s, { picture: 'lines', border: 6, width: w, blended, progressive: false }).width)).join('/')).join(' ')).join(', ');
+	check('preview: only wide goes outside the screen', over === '50/50 95/95 91/91 91/91, 67/67 127/127 122/122 122/122', over);
 
 	const seen = (system: System, width: Width, mode: 'normal' | 'compress' | 'expand') => {
-		const t = onTV(screenLayout(system, { picture: 'lines', border: 6, width, pixelWidth: 2, progressive: false }), mode);
+		const t = onTV(screenLayout(system, { picture: 'lines', border: 6, width, blended: false, progressive: false }), mode);
 		return [t.height, t.stretch, t.cut].map((x) => x.toFixed(2)).join(' ');
 	};
 	check('TV mode normal', seen('gb', 'proportional', 'normal') === '0.60 1.00 0.00');
-	check('TV mode compressed: narrow is right', seen('gb', 'narrow', 'compress') === '0.45 1.01 0.00', seen('gb', 'narrow', 'compress'));
+	check('TV mode compressed: narrow is right', seen('gb', 'narrow', 'compress') === '0.45 1.00 0.00', seen('gb', 'narrow', 'compress'));
 	check('TV mode expanded: wide is right', seen('gb', 'wide', 'expand') === '0.80 1.00 0.00', seen('gb', 'wide', 'expand'));
 	check('TV mode expanded: 224 rows are cut to 180', seen('snes', 'proportional', 'expand') === '1.24 0.75 0.20', seen('snes', 'proportional', 'expand'));
 
@@ -299,7 +317,7 @@ async function main() {
 	const name = neoGeoFileName(gamePath.replace(/^.*\//, ''), det.driver!);
 	let last = 0;
 	const neoZip = join(out, 'sdcard-neogeo.zip');
-	writeFileSync(neoZip, concat(await packNeoGeo(assets, { info, game: dgame, gameName: name, setName: det.driver!.name, bios, picture: 'border', border: 0, width: 'exact', pixelWidth: 2, progressive: false, progress: (f) => (last = f) }, inflate)));
+	writeFileSync(neoZip, concat(await packNeoGeo(assets, { info, game: dgame, gameName: name, setName: det.driver!.name, bios, picture: 'border', border: 0, width: 'proportional', blended: false, progressive: false, progress: (f) => (last = f) }, inflate)));
 	check('progress reaches 100%', last === 1);
 	check('Neo Geo card zip passes unzip -t', unzipTest(neoZip));
 	const nr = new ZipReader(readFileSync(neoZip));

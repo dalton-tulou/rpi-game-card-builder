@@ -168,7 +168,8 @@ void CKernel::BlinkFailedStage (void)
 
 void CKernel::SaveLog (boolean bForce)
 {
-	// Only in profiling builds: each write stalls the main loop for a while.
+	// While a game runs, only in profiling builds: each write to the card
+	// takes long enough to miss a display refresh.
 	if ((!CONFIG_PROFILE && !bForce) || !m_bFileSystemMounted)
 	{
 		return;
@@ -295,15 +296,16 @@ void CKernel::Run (void)
 #endif
 		unsigned t5 = m_Timer.GetClockTicks ();
 
-		// Gamepad diagnostics: write log.txt at most once a second while
-		// buttons are being pressed (the first presses only, see CInput)
+		// Gamepad diagnostics, the first presses only (see CInput): on the
+		// serial port, and in profiling builds in log.txt, written at most
+		// once a second
 		if (m_Input.LogRawChanges ())
 		{
 			bPadLogPending = TRUE;
 		}
 		if (bPadLogPending && t5 - nLastPadSave >= CLOCKHZ)
 		{
-			SaveLog (TRUE);
+			SaveLog ();
 			bPadLogPending = FALSE;
 			nLastPadSave = t5;
 		}
@@ -321,7 +323,8 @@ void CKernel::Run (void)
 			p->nSRAM += t5 - t4;
 		}
 
-		// Report the emulation speed every 5 seconds (serial log).
+		// Report the emulation speed every 5 seconds (serial log; in
+		// profiling builds also log.txt).
 		if (t5 - nLastReport >= 5 * CLOCKHZ)
 		{
 			char Line[200];
@@ -330,7 +333,7 @@ void CKernel::Run (void)
 			m_Logger.Write (FromKernel, LogNotice, "%s", Line);
 			Report = {};
 			nLastReport = t5;
-			SaveLog (t5 - nBoot < 30 * CLOCKHZ);	// the first 30 s in every build
+			SaveLog ();
 		}
 
 #if CONFIG_PROFILE

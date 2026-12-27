@@ -13,8 +13,9 @@ The game is read from the SD card, as `gb/config.txt` says, so it can be
 swapped without rebuilding. There is no file browser and no save states.
 Battery-backed cartridge RAM (SRAM) is saved to the SD card.
 
-The kernel logs the frame rate to the serial port, and to `log.txt` on the
-SD card for the first 30 seconds, every 5 seconds.
+The kernel logs the frame rate to the serial port every 5 seconds. `log.txt`
+on the SD card gets the start-up and new gamepads, but nothing while a game
+runs, as each write would skip a picture; `PROFILE=1` builds write it all.
 
 All the kernels are for personal use only: see [Licence](#licence).
 

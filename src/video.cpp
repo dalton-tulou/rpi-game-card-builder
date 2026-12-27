@@ -36,7 +36,8 @@ CVideo::CVideo (void)
 	m_pSource (nullptr),
 	m_nSourcePitch (0),
 	m_nLastVSync (0),
-	m_nPeriod (CLOCKHZ / 60)
+	m_nPeriod (CLOCKHZ / 60),
+	m_nCopyTicks (0)
 #if CONFIG_SCALETEST
 	, m_nScaling (0),
 	m_nTestTime (0),
@@ -286,6 +287,7 @@ boolean CVideo::SetUp (unsigned nBorder, boolean bInteger, unsigned nWidthPercen
 unsigned CVideo::Present (void)
 {
 	assert (m_pFrameBuffer != nullptr);
+	unsigned nStart = CTimer::GetClockTicks ();
 
 	if (m_bFrameReady && m_pSource != nullptr)
 	{
@@ -335,6 +337,7 @@ unsigned CVideo::Present (void)
 		m_nBackBuffer ^= 1;
 	}
 
+	m_nCopyTicks = CTimer::GetClockTicks () - nStart;
 	m_pFrameBuffer->WaitForVerticalSync ();
 #if CONFIG_SCALETEST
 	if (m_nSettle > 0)

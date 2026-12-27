@@ -202,18 +202,19 @@ struct TLoopTimes
 {
 	unsigned nFrames;
 	unsigned nMissed;	// display refreshes without a new frame
-	u64 nUSB, nEmulator, nAudio, nVideo, nSRAM;
+	u64 nUSB, nEmulator, nAudio, nVideo, nCopy, nSRAM;
 
 	void Format (char *pBuffer, size_t nSize, const char *pPrefix, unsigned nWallTicks) const
 	{
 		unsigned nCentiFPS = (unsigned) ((u64) nFrames * 100 * CLOCKHZ / nWallTicks);
 		unsigned n = nFrames ? nFrames : 1;
-		// Per-frame averages in microseconds; "video" includes the vsync wait.
+		// Per-frame averages in microseconds; "video" includes the vsync wait,
+		// "copy" is the part of it before that.
 		snprintf (pBuffer, nSize,
-			  "%s%u.%02u fps, missed vsyncs %u, per frame (us): emulator %u, video %u, audio %u, sram %u, usb %u\n",
+			  "%s%u.%02u fps, missed vsyncs %u, per frame (us): emulator %u, video %u, audio %u, sram %u, usb %u, copy %u\n",
 			  pPrefix, nCentiFPS / 100, nCentiFPS % 100, nMissed,
 			  (unsigned) (nEmulator / n), (unsigned) (nVideo / n), (unsigned) (nAudio / n),
-			  (unsigned) (nSRAM / n), (unsigned) (nUSB / n));
+			  (unsigned) (nSRAM / n), (unsigned) (nUSB / n), (unsigned) (nCopy / n));
 	}
 };
 
@@ -316,13 +317,14 @@ void CKernel::Run (void)
 			p->nEmulator += t2 - t1;
 			p->nAudio += t3 - t2;
 			p->nVideo += t4 - t3;
+			p->nCopy += m_Video.GetCopyTicks ();
 			p->nSRAM += t5 - t4;
 		}
 
 		// Report the emulation speed every 5 seconds (serial log).
 		if (t5 - nLastReport >= 5 * CLOCKHZ)
 		{
-			char Line[160];
+			char Line[200];
 			Report.Format (Line, sizeof Line, "", t5 - nLastReport);
 			Line[strlen (Line) - 1] = '\0';
 			m_Logger.Write (FromKernel, LogNotice, "%s", Line);

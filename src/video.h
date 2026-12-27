@@ -125,6 +125,9 @@ public:
 	// longer than a refresh (none after a pause of over MaxMissed).
 	unsigned Present (void);
 
+	// How long the last Present() copied the picture (microseconds)
+	unsigned GetCopyTicks (void) const	{ return m_nCopyTicks; }
+
 private:
 	static boolean DetectHDMI (void);
 
@@ -159,6 +162,7 @@ private:
 	// measured (system timer ticks, microseconds)
 	unsigned m_nLastVSync;
 	unsigned m_nPeriod;
+	unsigned m_nCopyTicks;
 	static const unsigned MaxMissed = 8;
 
 	// nPixelTime: from just over one pixel of the signal, to more than makes

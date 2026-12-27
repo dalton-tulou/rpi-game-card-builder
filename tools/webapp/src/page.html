@@ -216,10 +216,13 @@ footer { margin-top: 28px; }
 					<p><strong>Blended</strong> runs the line through a low-pass filter that halves the detail at 3.5 MHz. The colour in an
 					NTSC signal is sent at 3.58 MHz, in the same signal as the brightness, and brightness detail near there is what the TV
 					takes for colour. Less of it is left, but the edges get softer with it.</p>
+					<p><strong>PAL games</strong> (SNES and Mega Drive) get a PAL signal: 50 Hz, and 288 lines per field instead of 240. The
+					lines are closer together, so the game's pixels last 5/6 as long for the same shape. The colour is sent at 4.43 MHz,
+					so Blended halves the detail at 4.3 MHz, which leaves the edges a little sharper.</p>
 					<p><strong>The filter</strong> weighs four of the game's pixels, in eight steps between two of them, so the brightness of a
 					single pixel can still vary a little with where it is. The kernel gives it to the firmware when it starts. If the
 					firmware does not accept it, the card's <code>log.txt</code> says so, and both methods look like Sharp but run slower.</p>
-					<p><strong>The rows</strong> are not filtered. Each is drawn twice, as the firmware counts 480 lines even for 240p, and
+					<p><strong>The rows</strong> are not filtered. Each is drawn twice, as the firmware counts 480 lines even for 240p (576 for 288p), and
 					would otherwise blur the rows when it scales them to that.</p>
 				</details>
 			</div>

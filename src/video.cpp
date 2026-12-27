@@ -83,7 +83,12 @@ boolean CVideo::Initialize (unsigned nBorder, boolean bInteger, unsigned nWidthP
 	{
 		nPixelTime = ClampPixelTime (nPixelTime);
 		int Filter[GPUFilterSize];
-		CLineFilter::GetGPUFilter (nPixelTime, bSharp ? 0 : FilterCutoff, Filter);
+		// The firmware counts 576 lines for PAL
+		CBcmPropertyTags Tags;
+		TPropertyTagDisplayDimensions Dimensions;
+		boolean bPAL =    Tags.GetTag (PROPTAG_GET_DISPLAY_DIMENSIONS, &Dimensions, sizeof Dimensions)
+			       && Dimensions.nHeight == 576;
+		CLineFilter::GetGPUFilter (nPixelTime, bSharp ? 0 : bPAL ? FilterCutoffPAL : FilterCutoff, Filter);
 		if (SetGPUFilter (Filter))
 		{
 			m_nFixedRepeat = 1;

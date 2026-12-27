@@ -28,13 +28,15 @@ static const char FromSnes[] = "snes";
 #define SAVE_CHECK_FRAMES	30
 #define SAVE_STABLE_CHECKS	2
 
-#define MAX_SAMPLES_PER_FRAME	(AUDIO_RATE_MAX / 60 + 1)
+#define MAX_SAMPLES_PER_FRAME	(AUDIO_RATE_MAX / 50 + 1)
 
 CSnes::CSnes (CVideo *pVideo, CAudio *pAudio, CInput *pInput)
 :	m_pVideo (pVideo),
 	m_pAudio (pAudio),
 	m_pInput (pInput),
 	m_SavePath {},
+	m_nGameRate (60),
+	m_nPace (0),
 	m_nSampleRemainder (0),
 	m_pSamples (nullptr),
 	m_nCatchUp (0),
@@ -168,12 +170,9 @@ boolean CSnes::Initialize (void)
 		CLogger::Get ()->Write (FromSnes, LogError, "%s is not a SNES game", RomPath);
 		return FALSE;
 	}
-	CLogger::Get ()->Write (FromSnes, LogNotice, "Running \"%s\" (%s)", snes_pi_get_name (),
-				snes_pi_is_pal () ? "PAL, 50 Hz" : "NTSC");
-	if (snes_pi_is_pal ())
-	{
-		CLogger::Get ()->Write (FromSnes, LogWarning, "PAL game: it runs at the display's rate, which is faster on 60 Hz");
-	}
+	m_nGameRate = snes_pi_is_pal () ? 50 : 60;
+	CLogger::Get ()->Write (FromSnes, LogNotice, "Running \"%s\" (%s, %u Hz)", snes_pi_get_name (),
+				snes_pi_is_pal () ? "PAL" : "NTSC", m_nGameRate);
 
 	int nPitch;
 	m_pVideo->SetSource (snes_pi_get_screen (&nPitch), nPitch);
@@ -250,18 +249,23 @@ void CSnes::RunFrame (void)
 	if (nKeys & InputStart)		nPad |= SNES_PI_START;
 	if (nKeys & InputSelect)	nPad |= SNES_PI_SELECT;
 
-	// The frames the display went without, not drawn
-	for (; m_nCatchUp > 0; m_nCatchUp--)
+	unsigned nDisplayRate = m_pVideo->GetRefreshRate ();
+	m_nPace += m_nGameRate * (1 + m_nCatchUp);
+	m_nCatchUp = 0;
+	unsigned nFrames = m_nPace / nDisplayRate;
+	m_nPace %= nDisplayRate;
+
+	for (; nFrames > 0; nFrames--)
 	{
-		snes_pi_run_frame (nPad, 0);
+		snes_pi_run_frame (nPad, nFrames == 1);
+		if (nFrames == 1)
+		{
+			int nPitch;
+			m_pVideo->SetSource (snes_pi_get_screen (&nPitch), nPitch);
+			m_pVideo->FrameReady ();
+		}
 		RenderAudio ();
 	}
-
-	snes_pi_run_frame (nPad, 1);
-	int nPitch;
-	m_pVideo->SetSource (snes_pi_get_screen (&nPitch), nPitch);
-	m_pVideo->FrameReady ();
-	RenderAudio ();
 }
 
 void CSnes::CatchUp (unsigned nMissed)
@@ -271,10 +275,9 @@ void CSnes::CatchUp (unsigned nMissed)
 
 void CSnes::RenderAudio (void)
 {
-	// The display runs at 60 Hz
 	m_nSampleRemainder += m_pAudio->GetSampleRate ();
-	unsigned nFrames = m_nSampleRemainder / 60;
-	m_nSampleRemainder %= 60;
+	unsigned nFrames = m_nSampleRemainder / m_nGameRate;
+	m_nSampleRemainder %= m_nGameRate;
 	snes_pi_render_audio (m_pSamples, nFrames);
 	m_pAudio->PutSamples (m_pSamples, nFrames);
 }

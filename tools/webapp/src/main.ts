@@ -5,7 +5,7 @@ import { type BiosFile, type Candidate, extraBios, fileCandidate, findBios, read
 import { detectDriver, type Driver, isBiosRegion } from './drivers.ts';
 import { type GBHeader, MAX_ROM_SIZE, parseGBHeader } from './gb.ts';
 import { MAX_MD_ROM_SIZE, type MDHeader, parseMDHeader } from './md.ts';
-import { type Assets, type CardInfo, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName, type TVOptions, type Width } from './pack.ts';
+import { type Assets, type CardInfo, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName, signalName, type TVOptions, type Width } from './pack.ts';
 import { onTV, screenLayout, type TVMode } from './screen.ts';
 import { MAX_SNES_ROM_SIZE, parseSNESHeader, type SNESHeader } from './snes.ts';
 import { baseName, browserInflate, crc32, isZip, ZipError, ZipReader } from './zip.ts';
@@ -212,7 +212,16 @@ function allBiosCandidates(): Candidate[] {
 
 /* ---------------------------------------------------------------- page */
 
+const PAL_NOTE =
+	'A PAL (50 Hz) version. The card makes the Pi send 50 Hz to the TV, so the game runs smoothly at its right speed. HDMI gets 50 Hz too, which some computer monitors cannot show.';
+
+/** Whether the game is made for 50 Hz. The Game Boy and the Neo Geo have no such versions. */
+function isPAL(): boolean {
+	return (game?.kind === 'snes' || game?.kind === 'md') && game.header.pal;
+}
+
 function render() {
+	for (const r of document.querySelectorAll<HTMLInputElement>('input[name=signal]')) r.nextSibling!.textContent = ` ${signalName(r.value === '240p', isPAL())}\n`;
 	show('game-panel', game !== null);
 	show('options-panel', game !== null);
 	show('build-panel', game !== null);
@@ -241,14 +250,14 @@ function render() {
 		$('game-title').textContent = h.title || game.name;
 		const saves = h.sramSize > 0 ? `saves (${mb(h.sramSize)})` : 'no saves';
 		details.append(el('div', 'muted', `${game.from} · ${mb(game.rom.length)} · ${h.hiROM ? 'HiROM' : 'LoROM'} · ${saves}`));
-		if (h.pal) details.append(el('div', 'warn', 'A PAL (50 Hz) version: it runs at 60 Hz, about 20% fast. An NTSC version plays at the right speed.'));
+		if (h.pal) details.append(el('div', 'muted', PAL_NOTE));
 		$('file-name-note').textContent = `Saved as snes/${game.name}; snes/config.txt names it.`;
 	} else if (game.kind === 'md') {
 		const h = game.header;
 		$('game-system').textContent = 'Mega Drive game';
 		$('game-title').textContent = h.title || game.name;
 		details.append(el('div', 'muted', `${game.from} · ${mb(game.rom.length)} · ${h.pal ? 'PAL (50 Hz)' : 'NTSC (60 Hz)'}${h.saves ? ' · saves' : ''}`));
-		if (h.pal) details.append(el('div', 'muted', 'Runs at its right speed on a 60 Hz display too, a little less smoothly than a 60 Hz version.'));
+		if (h.pal) details.append(el('div', 'muted', PAL_NOTE));
 		$('file-name-note').textContent = `Saved as md/${game.name}; md/config.txt names it.`;
 	} else {
 		const d = game.driver;
@@ -352,6 +361,7 @@ function tvOptions(): TVOptions {
 		width: checked('width') as Width,
 		blended: checked('scaling') === 'blended',
 		progressive: checked('signal') === '240p',
+		pal: isPAL(),
 	};
 }
 

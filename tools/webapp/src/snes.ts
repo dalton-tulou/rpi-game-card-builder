@@ -4,7 +4,7 @@
 export interface SNESHeader {
 	title: string;
 	hiROM: boolean;
-	/** A PAL (50 Hz) game: it runs at the display's 60 Hz, a little fast */
+	/** A PAL (50 Hz) game */
 	pal: boolean;
 	/** Battery-backed cartridge RAM in bytes (0: no saves) */
 	sramSize: number;

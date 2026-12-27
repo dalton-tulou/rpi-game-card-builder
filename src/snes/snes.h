@@ -21,12 +21,15 @@ public:
 	// must be mounted). Returns FALSE (and logs why) if the game cannot run.
 	boolean Initialize (void);
 
-	// Applies input, emulates one frame, hands over picture and sound.
+	// Applies input and emulates as many frames as one display refresh is
+	// worth: one, but now and then none for a PAL game on a 60 Hz display,
+	// or two for an NTSC game on a 50 Hz one. So both run at their right
+	// speed. Only the last frame is drawn.
 	void RunFrame (void);
 
 	// nMissed display refreshes passed without a frame (CVideo::Present()):
-	// the next RunFrame() first emulates up to MaxCatchUp frames without
-	// drawing them, so the game keeps its speed and the sound its flow.
+	// the next RunFrame() makes up for at most MaxCatchUp of them, so the
+	// game keeps its speed and the sound its flow.
 	void CatchUp (unsigned nMissed);
 
 	// Call once per frame. Writes the cartridge RAM to SD:/snes/save/
@@ -37,7 +40,7 @@ private:
 	boolean LoadSave (void);
 	boolean WriteSave (void);
 
-	// One display frame of sound
+	// One frame of the game's sound
 	void RenderAudio (void);
 
 private:
@@ -47,10 +50,12 @@ private:
 
 	char m_SavePath[200];
 
-	unsigned m_nSampleRemainder;	// sample rate / 60 carry
+	unsigned m_nGameRate;		// the game's frames per second, 50 or 60
+	unsigned m_nPace;		// frames due, in 1/(display rate)
+	unsigned m_nSampleRemainder;	// sample rate / game rate carry
 	s16 *m_pSamples;
 
-	// Frames still to catch up; CAudio holds 3 frames of sound
+	// Refreshes still to catch up; CAudio holds 3 frames of sound
 	unsigned m_nCatchUp;
 	static const unsigned MaxCatchUp = 2;
 

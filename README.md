@@ -52,7 +52,9 @@ leaves the computer. The same page is on
   lines (narrow, proportional or wide: 75, 100 or 133 % of the right one) sets
   `picwidth=` in nanoseconds, such as `166.6ns`. The horizontal scaling method
   "sharp" adds `sharp=1`, "blended" does not. Exact lines can also use a 240p
-  signal: `sdtv_mode=16` in `config.txt`. Exact lines, proportional, blended
+  signal: `sdtv_mode=16` in `config.txt`. PAL games for the SNES and the Mega
+  Drive get 50 Hz instead: 576i or 288p, and 720p at 50 Hz on HDMI, which some
+  computer monitors cannot show. Exact lines, proportional, blended
   and 240p are chosen from the start. A preview shows the picture on the TV screen to scale, with a
   circle in the game next to a perfect one. It can also show what a TV's own
   16:9 modes do to it.
@@ -243,8 +245,8 @@ per-frame times for each part of the main loop every 5 s.
   to 400, and a picture wider than the screen is cut off here too. A SNES has
   186.2, a Mega Drive 149.0 and a Neo Geo 166.7, which also gives the Game Boy
   the right proportions. The widths are met within 1 %. The GPU resamples the
-  lines through a low-pass filter at 3.5 MHz, so the edges are softer, but
-  less of the picture gets mixed up with the NTSC signal's colours. With
+  lines through a low-pass filter at 3.5 MHz (4.3 MHz with a PAL signal), so
+  the edges are softer, but less of the picture gets mixed up with the NTSC signal's colours. With
   `sharp=1` as well it only averages what each pixel of the signal covers, so
   just the ones where two of the game's pixels meet get a mixed colour. Every
   row is drawn twice: the firmware counts 480 lines even for 240p, and would
@@ -372,8 +374,8 @@ snes/save/              cartridge RAM (<game>.srm), created on demand
   stretched by the GPU; on composite it gets the CRT border. Games
   that use 239 lines lose 7 at the top and 8 at the bottom. Hi-res modes
   (512 pixels wide) are drawn at half width.
-- The display always runs at 60 Hz, so PAL (50 Hz) versions run about 20 %
-  fast. Use NTSC versions.
+- PAL (50 Hz) versions run at their right speed too, smoothest on a 50 Hz
+  display, as with the Mega Drive.
 - Sound is mixed at 32 kHz for both outputs.
 - Controls: the gamepad's are chosen in the button setup (A, B, X, Y, L, R,
   start, select). Keyboard: Z, X, A, S = B, A, Y, X; Q, W = L, R; Enter =
@@ -406,9 +408,12 @@ md/save/                cartridge RAM or EEPROM (<game>.srm), created on demand
   Games and screens in the 256-pixel mode are smoothed to the same width.
   PAL games that use 240 lines lose 8 at the top and at the bottom.
 - A game that has a US version in it runs as one, at 60 Hz. PAL-only games
-  run at their right 50 Hz speed, on a 60 Hz display too: every sixth refresh
-  repeats a picture, so scrolling is a little less smooth.
-- Sound is rendered at 48 kHz when HDMI is in use, else at 44.1 kHz.
+  run at their right 50 Hz speed. The builder page makes the Pi send them at
+  50 Hz (`sdtv_mode=2` or, for 288p, `18`, and `hdmi_mode=19`). On a 60 Hz
+  display every sixth refresh repeats a picture, so scrolling is a little less
+  smooth.
+- Sound is rendered at 48 kHz when HDMI is in use, else at 32 kHz, which
+  leaves more time for the game.
 - Controls: the gamepad's are chosen in the button setup (A, B, C, X, Y, Z,
   start, mode). Keyboard: A, Z, X = A, B, C; Q, S, W = X, Y, Z; Enter = Start;
   Backspace or Right Shift = Mode. Player 2 is not connected.

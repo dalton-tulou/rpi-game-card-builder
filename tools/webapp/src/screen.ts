@@ -1,4 +1,4 @@
-// Where the kernel puts the picture on a composite (NTSC, 4:3) screen, for
+// Where the kernel puts the picture on a composite (4:3) screen, for
 // the page's preview. Follows CVideo::Initialize() in src/video.cpp: change
 // them together.
 
@@ -21,7 +21,7 @@ const SCREENS: Record<System, { width: number; height: number; pixelW: number; p
 const COLUMN_TIME = 1000 / 13.5;
 /** The TV pixels per line, and the lines of one field */
 const COLUMNS = 720;
-const FIELD_LINES = 240;
+const fieldLines = (pal: boolean) => (pal ? 288 : 240);
 
 export interface Layout {
 	/** The framebuffer, which the GPU stretches to the whole screen */
@@ -36,9 +36,9 @@ export interface Layout {
 
 /** How long the game's pixels last with exact lines, in ns with one decimal:
  * what gives the width asked for */
-export function pixelTime(system: System, width: keyof typeof WIDTH_PERCENT): number {
+export function pixelTime(system: System, width: keyof typeof WIDTH_PERCENT, pal = false): number {
 	const s = SCREENS[system];
-	const pixels = (FIELD_LINES * 4 * s.pixelH) / (3 * s.pixelW); // of the right shape, across the screen
+	const pixels = (fieldLines(pal) * 4 * s.pixelH) / (3 * s.pixelW); // of the right shape, across the screen
 	const line = COLUMNS * COLUMN_TIME;
 	return Math.floor(((line / pixels) * WIDTH_PERCENT[width]) / 10) / 10;
 }
@@ -50,12 +50,12 @@ export function screenLayout(system: System, tv: TVOptions): Layout {
 	const lines = tv.picture === 'lines';
 	const percent = 100 - 2 * (tv.picture === 'border' ? tv.border : 0);
 
-	const fbHeight = lines ? FIELD_LINES : roundEven(s.height * 100, percent);
+	const fbHeight = lines ? fieldLines(tv.pal) : roundEven(s.height * 100, percent);
 	let fbWidth: number;
 	if (lines) {
 		// The picture may be wider than the screen, and is then cut off. (The
 		// kernel draws every row twice, which looks the same here.)
-		fbWidth = roundEven(COLUMNS * COLUMN_TIME, pixelTime(system, tv.width));
+		fbWidth = roundEven(COLUMNS * COLUMN_TIME, pixelTime(system, tv.width, tv.pal));
 	} else {
 		fbWidth = Math.max(roundEven(fbHeight * 4 * s.pixelH, 3 * s.pixelW), s.width, roundEven(s.width * 100, percent));
 		fbWidth = (fbWidth + 7) & ~7;

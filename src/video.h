@@ -174,6 +174,7 @@ private:
 	// the NTSC signal's colours (3.58 MHz); on a TV this looked best of the
 	// methods that SCALETEST=1 compares
 	static const unsigned FilterCutoff = 3500;	// kHz
+	static const unsigned FilterCutoffPAL = 4300;	// likewise, for colours at 4.43 MHz
 	static const unsigned GPUFilterSize = 32;
 	boolean SetGPUFilter (const int *pFilter);
 	// One line of the picture with its pixels repeated

@@ -30,9 +30,9 @@
 #elif CONFIG_SNES	// mixed at the output rate: the SNES's own 32 kHz
 #define AUDIO_RATE_HDMI		32000
 #define AUDIO_RATE_PWM		32000
-#elif CONFIG_MD		// the YM2612 is rendered at the output rate
+#elif CONFIG_MD		// the YM2612 is rendered at the output rate: lower is faster
 #define AUDIO_RATE_HDMI		48000
-#define AUDIO_RATE_PWM		44100
+#define AUDIO_RATE_PWM		32000
 #else
 #define AUDIO_RATE_HDMI		48000
 #define AUDIO_RATE_PWM		32000
@@ -87,7 +87,7 @@ private:
 	unsigned m_nSampleRate;
 
 	// Enough for one frame even at low frame rates
-	static const unsigned BufferFrames = AUDIO_RATE_MAX / 20;
+	static const unsigned BufferFrames = AUDIO_RATE_MAX / 16;
 	s16 m_Buffer[BufferFrames * 2];
 	unsigned m_nBufferFrames;
 };

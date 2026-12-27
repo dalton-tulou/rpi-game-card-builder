@@ -41,22 +41,35 @@ export interface TVOptions {
 	width: Width;
 	/** Run the lines through a low-pass filter, instead of only mixing the colours in the TV pixels where two of the game's meet; only used with exact lines */
 	blended: boolean;
-	/** 240p instead of 480i; only used with exact lines, as the other pictures have more than 240 rows */
+	/** 240p instead of 480i (for a PAL game, 288p instead of 576i); only used with exact lines, as the other pictures have more than 240 rows */
 	progressive: boolean;
+	/** The game is a PAL (50 Hz) one: the display gets 50 Hz too, on HDMI as well */
+	pal: boolean;
 }
 
-/** config.txt, with the firmware's progressive NTSC mode if asked for */
+/** config.txt, with the firmware's video modes for the game's region and a progressive signal if asked for */
 function configTxt(base: Uint8Array, tv: TVOptions): Uint8Array {
-	if (tv.picture !== 'lines' || !tv.progressive) return base;
-	const text = new TextDecoder().decode(base);
-	const out = text.replace(/^#sdtv_mode=.*$/m, '# 16 = progressive NTSC (240p)\nsdtv_mode=16');
-	if (out === text) throw new Error('config.txt has no #sdtv_mode line');
-	return enc.encode(out);
+	const progressive = tv.picture === 'lines' && tv.progressive;
+	if (!progressive && !tv.pal) return base;
+	let text = new TextDecoder().decode(base);
+	const set = (line: RegExp, to: string) => {
+		if (!line.test(text)) throw new Error(`config.txt has no line like ${line}`);
+		text = text.replace(line, to);
+	};
+	const sdtv = tv.pal ? (progressive ? '# 18 = progressive PAL (288p)\nsdtv_mode=18' : 'sdtv_mode=2') : '# 16 = progressive NTSC (240p)\nsdtv_mode=16';
+	set(/^#sdtv_mode=.*$/m, sdtv);
+	if (tv.pal) set(/^hdmi_mode=4$/m, '# 19 = 1280x720 @ 50 Hz, for a PAL game\nhdmi_mode=19');
+	return enc.encode(text);
+}
+
+/** What the composite signal is called */
+export function signalName(progressive: boolean, pal: boolean): string {
+	return pal ? (progressive ? '288p' : '576i') : progressive ? '240p' : '480i';
 }
 
 function cmdline(tv: TVOptions, system: System): Uint8Array {
 	const lines = tv.picture === 'lines';
-	const width = !lines ? 100 : `${pixelTime(system, tv.width).toFixed(1)}ns${tv.blended ? '' : ' sharp=1'}`;
+	const width = !lines ? 100 : `${pixelTime(system, tv.width, tv.pal).toFixed(1)}ns${tv.blended ? '' : ' sharp=1'}`;
 	return enc.encode(
 		`logdev=ttyS1 loglevel=4 border=${tv.picture === 'border' ? tv.border : 0} ` +
 			`integer=${lines ? 1 : 0} picwidth=${width}\n`,
@@ -79,14 +92,14 @@ function cardInfo(o: TVOptions & { info: CardInfo }, kind: System, system: strin
 	const lines = o.picture === 'lines';
 	const widths = { narrow: 'narrow (75 %)', proportional: 'proportional', wide: 'wide (133 %)' };
 	const picture: [string, string][] = lines
-		? [['Picture', 'exact lines'], ['Width', widths[o.width]], ['Scaling', `${o.blended ? 'blended' : 'sharp'} (${pixelTime(kind, o.width).toFixed(1)} ns per pixel)`], ['Signal', o.progressive ? '240p' : '480i']]
-		: [['Picture', 'resize to fit'], ['Border', o.border === 0 ? '0 % (fills the screen)' : `${o.border} %`], ['Signal', '480i']];
+		? [['Picture', 'exact lines'], ['Width', widths[o.width]], ['Scaling', `${o.blended ? 'blended' : 'sharp'} (${pixelTime(kind, o.width, o.pal).toFixed(1)} ns per pixel)`], ['Signal', signalName(o.progressive, o.pal)]]
+		: [['Picture', 'resize to fit'], ['Border', o.border === 0 ? '0 % (fills the screen)' : `${o.border} %`], ['Signal', signalName(false, o.pal)]];
 	const table = (rows: [string, string][]) => rows.filter(([, v]) => v !== '').map(([k, v]) => `${`${k}:`.padEnd(10)}${v}\n`).join('');
 	return enc.encode(
 		'Raspberry Pi Game Card\n' +
 			`${HOME_PAGE}\n\n` +
 			'GAME\n' +
-			table([['Title', o.info.title], ['System', system], ...game]) +
+			table([['Title', o.info.title], ['System', system], ['Region', o.pal ? 'PAL: 50 Hz, on HDMI too' : ''], ...game]) +
 			'\nANALOG VIDEO (HDMI is not affected)\n' +
 			table(picture) +
 			'\nCARD\n' +

@@ -4,10 +4,11 @@
   "type": "module",
   "description": "Builds build/webapp/game-card-builder.html (see LICENSES.md before passing it on)",
   "dependencies": {
-    "esbuild": "^0.24.0"
+    "esbuild": "^0.24.0",
+    "fzstd": "^0.1.1"
   },
   "devDependencies": {
-    "typescript": "^5.6.0",
-    "@types/node": "^18.19.0"
+    "@types/node": "^22.20.8",
+    "typescript": "^5.6.0"
   }
 }

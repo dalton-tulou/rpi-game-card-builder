@@ -1,5 +1,6 @@
 // The Raspberry Pi Game Card Builder page
 
+import { decompress } from 'fzstd';
 import { type BiosFile, type Candidate, extraBios, fileCandidate, findBios, readBios, REQUIRED_BIOS, zipCandidates } from './bios.ts';
 import { detectDriver, type Driver, isBiosRegion } from './drivers.ts';
 import { type GBHeader, MAX_ROM_SIZE, parseGBHeader } from './gb.ts';
@@ -7,7 +8,7 @@ import { MAX_MD_ROM_SIZE, type MDHeader, parseMDHeader } from './md.ts';
 import { type Assets, type CardInfo, type FileSet, type GBSystem, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, type Picture, safeFileName, type TVOptions, type Width } from './pack.ts';
 import { onTV, screenLayout, type TVMode } from './screen.ts';
 import { MAX_SNES_ROM_SIZE, parseSNESHeader, type SNESHeader } from './snes.ts';
-import { baseName, browserInflate, isZip, ZipError, ZipReader } from './zip.ts';
+import { baseName, browserInflate, crc32, isZip, ZipError, ZipReader } from './zip.ts';
 
 type Game =
 	| { kind: 'gb'; rom: Uint8Array; header: GBHeader; name: string; from: string }
@@ -307,21 +308,33 @@ function updateBuild() {
 
 /* ---------------------------------------------------------------- build */
 
-async function decodeAsset(el: Element): Promise<Uint8Array> {
-	const b64 = el.textContent ?? '';
-	const bin = atob(b64);
-	const gz = new Uint8Array(bin.length);
-	for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);
-	const stream = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
-	return new Uint8Array(await new Response(stream).arrayBuffer());
+let unpacked: Promise<Map<string, Uint8Array>> | undefined;
+
+/** The embedded files, by <group>:<name>: one zstd frame with all of them, one after the other */
+async function unpackFiles(): Promise<Map<string, Uint8Array>> {
+	await new Promise((done) => setTimeout(done, 20)); // lets the page show its status first
+	const index = JSON.parse($('asset-index').textContent ?? '') as { files: [string, number][]; crc: number };
+	const bin = atob($('assets').textContent ?? '');
+	const packed = new Uint8Array(bin.length);
+	for (let i = 0; i < bin.length; i++) packed[i] = bin.charCodeAt(i);
+	const all = decompress(packed, new Uint8Array(index.files.reduce((sum, [, size]) => sum + size, 0)));
+	if (crc32(all) !== index.crc) throw new Error('This page is damaged: download or build it again');
+	const files = new Map<string, Uint8Array>();
+	let at = 0;
+	for (const [id, size] of index.files) files.set(id, all.slice(at, (at += size)));
+	return files;
 }
 
-/** The embedded files: <script id="asset-<group>:<name>"> */
+/** Unpacks them the first time only */
+function embeddedFiles(): Promise<Map<string, Uint8Array>> {
+	return (unpacked ??= unpackFiles());
+}
+
 async function loadAssets(): Promise<Assets> {
 	const groups: Record<string, FileSet> = { boot: {}, config: {}, data: {}, gb: {}, neogeo: {}, snes: {}, md: {} };
-	for (const el of document.querySelectorAll('script[id^="asset-"]')) {
-		const [group, name] = el.id.slice(6).split(':');
-		groups[group][name] = await decodeAsset(el);
+	for (const [id, data] of await embeddedFiles()) {
+		const [group, name] = id.split(':');
+		groups[group][name] = data;
 	}
 	return {
 		boot: groups.boot,
@@ -479,8 +492,11 @@ dropZone('game-drop', 'game-input', (files) => void dropGame(files[0]));
 dropZone('bios-drop', 'bios-input', (files) => void dropBios(files));
 $('licence-texts').addEventListener('toggle', () => {
 	const pre = $('licence-text');
-	const asset = document.getElementById('asset-data:LICENSES.txt');
-	if (pre.textContent === '' && asset) void decodeAsset(asset).then((data) => (pre.textContent = new TextDecoder().decode(data)));
+	if (pre.textContent !== '') return;
+	embeddedFiles().then(
+		(files) => (pre.textContent = new TextDecoder().decode(files.get('data:LICENSES.txt'))),
+		(e) => (pre.textContent = String(e)),
+	);
 });
 $('build').addEventListener('click', () => void buildZip());
 $('file-name').addEventListener('input', updateBuild);

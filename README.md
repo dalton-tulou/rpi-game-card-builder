@@ -24,7 +24,7 @@ drop a game on it and it gives you a zip to extract onto the card.
 ## The builder page
 
 `make webapp` builds all the kernels and puts them, the Pi firmware and GnGeo's
-driver list into one page, `build/webapp/game-card-builder.html` (about 12 MB).
+driver list into one page, `build/webapp/game-card-builder.html` (about 7 MB).
 Open it from disk in Chrome, Safari or Firefox; it works offline and nothing
 leaves the computer. The same page is on
 [the project's website](https://dalton-tulou.github.io/rpi-game-card-builder/builder.html):
@@ -63,9 +63,10 @@ leaves the computer. The same page is on
 
 Extract the zip onto the card's top level and let it replace what is there.
 Saves and button setups are not in the zip, so they survive. The page
-contains the kernels, so it is for personal use only, like them: do not put
-it online or pass it on. Its source is `tools/webapp/` (TypeScript, bundled
-with esbuild, which `make webapp` installs there the first time).
+contains the kernels, so read [Licence](#licence) before you pass it on. Its
+source is `tools/webapp/` (TypeScript, bundled with esbuild; the files are
+packed together with zstd, which fzstd unpacks. `make webapp` installs both
+there the first time).
 
 ## Game Boy settings
 

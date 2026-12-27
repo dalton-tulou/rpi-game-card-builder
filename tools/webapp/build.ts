@@ -1,5 +1,5 @@
 // Builds the Raspberry Pi Game Card Builder: one HTML file with the page's script, GnGeo's
-// driver list and every file the card needs (gzipped, base64) inside it.
+// driver list and every file the card needs (zstd, base64) inside it.
 //
 //   node tools/webapp/build.ts --src tools/webapp --out <html>   (make webapp)
 //                  --gb-kernels <dir> --neogeo-kernels <dir> --snes-kernels <dir>
@@ -14,9 +14,9 @@
 import { build } from 'esbuild';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
-import { gzipSync, inflateRawSync } from 'zlib';
+import { constants, inflateRawSync, zstdCompressSync } from 'zlib';
 import { parseDrv, type Driver } from './src/drivers.ts';
-import { ZipReader } from './src/zip.ts';
+import { crc32, ZipReader } from './src/zip.ts';
 import { licenceText, sourceVersion } from './licences.ts';
 
 /** For the page with the kernels of SCALETEST=1 */
@@ -55,11 +55,29 @@ function escapeScript(s: string): string {
 	return s.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 }
 
+/** All files in one zstd frame: the kernels have much code in common, which is then stored once.
+ * The same Pi model's kernels go next to each other, as they are the most alike. */
+function packAssets(contents: [string, Uint8Array][]): string {
+	const key = ([id]: [string, Uint8Array]) => id.replace(/^(gb|neogeo|snes|md):(.*)$/, '0 $2 $1');
+	const sorted = [...contents].sort((x, y) => (key(x) < key(y) ? -1 : 1));
+	const all = Buffer.concat(sorted.map(([, data]) => data));
+	const packed = zstdCompressSync(all, {
+		params: {
+			[constants.ZSTD_c_compressionLevel]: 22,
+			[constants.ZSTD_c_windowLog]: 25, // the most that fzstd can unpack
+			[constants.ZSTD_c_enableLongDistanceMatching]: 1,
+		},
+	});
+	const index = { files: sorted.map(([id, data]) => [id, data.length]), crc: crc32(all) };
+	return `<script type="application/json" id="asset-index">${JSON.stringify(index)}</script>\n` +
+		`<script type="application/octet-stream" id="assets">${packed.toString('base64')}</script>\n`;
+}
+
 async function main() {
 	const a = args();
 	const srcDir = a.src;
 
-	// Element ids: asset-<group>:<file name on the card>
+	// By <group>:<file name on the card>
 	const files: Record<string, string> = {
 		'config:config.txt': a['config-txt'],
 		'data:gngeo_data.zip': a['gngeo-data'],
@@ -74,11 +92,7 @@ async function main() {
 	const version = sourceVersion(a.root);
 	const contents = Object.entries(files).map(([id, path]): [string, Uint8Array] => [id, readFileSync(path)]);
 	contents.push(['data:LICENSES.txt', new TextEncoder().encode(licenceText(a.root, version))]);
-	let assets = '';
-	for (const [id, data] of contents) {
-		assets += `<script type="application/octet-stream" id="asset-${id}" data-size="${data.length}">` +
-			gzipSync(data, { level: 9 }).toString('base64') + '</script>\n';
-	}
+	const assets = packAssets(contents);
 	console.log(`kernels: ${Object.keys(files).filter((k) => /^(gb|neogeo|snes|md):/.test(k)).join(', ')}`);
 
 	const driverList = await drivers(readFileSync(a['gngeo-data']));

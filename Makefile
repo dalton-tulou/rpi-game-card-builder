@@ -289,15 +289,15 @@ endif
 WEBAPP     := $(BUILD)/webapp
 WEBAPP_SRC := $(TOP)/tools/webapp
 
-# The page's script is bundled with esbuild, the only package the build
-# installs; TypeScript is for make check.
+# The page's script is bundled with esbuild, and unpacks the files with fzstd: the
+# only packages the build installs. TypeScript is for make check.
 webapp: firmware check-node
 	@mkdir -p $(WEBAPP)
 	$(MAKE) SYSTEM=gb kernel
 	$(MAKE) SYSTEM=neogeo kernel
 	$(MAKE) SYSTEM=snes kernel
 	$(MAKE) SYSTEM=md kernel
-	@[ -d $(WEBAPP_SRC)/node_modules/esbuild ] || (cd $(WEBAPP_SRC) && $(NPM) install --omit=dev)
+	@[ -d $(WEBAPP_SRC)/node_modules/esbuild ] && [ -d $(WEBAPP_SRC)/node_modules/fzstd ] || (cd $(WEBAPP_SRC) && $(NPM) install --omit=dev)
 	$(RUN_TS) $(WEBAPP_SRC)/build.ts --src $(WEBAPP_SRC) \
 		--out $(WEBAPP)/game-card-builder$(TEST_SUFFIX).html --scaletest $(SCALETEST) \
 		--gb-kernels $(BUILD)/kernels/gb-$(AUDIO)$(TEST_SUFFIX) --neogeo-kernels $(BUILD)/kernels/neogeo-$(AUDIO)$(TEST_SUFFIX) \

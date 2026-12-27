@@ -84,6 +84,7 @@ const PARTS: Part[] = [
 		url: 'https://github.com/raspberrypi/firmware',
 		texts: [`${CIRCLE}/boot/LICENCE.broadcom`],
 	},
+	{ title: 'On the builder page: fzstd', url: 'https://github.com/101arrowz/fzstd', texts: ['tools/webapp/node_modules/fzstd/LICENSE'] },
 	{ title: 'On the card: Pi 4 ARM stub', notices: [`${CIRCLE}/boot/armstub/armstub7.S`] },
 	{
 		title: 'On the card: device trees (*.dtb), from the Linux kernel',

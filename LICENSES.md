@@ -49,6 +49,9 @@ An SD card also holds these files, which are separate from the kernel:
 | Pi 4 ARM stub (`armstub7-rpi4.bin`), changed by Circle | Raspberry Pi Ltd | BSD, 3 clauses |
 | `gngeo_data.zip`: GnGeo's list of games (Neo Geo only) | GnGeo's authors | comes with GnGeo |
 
+The builder page itself uses [fzstd](https://github.com/101arrowz/fzstd) (Arjun
+Barrett, MIT) to unpack all this.
+
 No games and no console makers' BIOS files are included.
 
 ## The problem

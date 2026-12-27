@@ -17,6 +17,8 @@ export interface Assets {
 	/** One kernel per Pi model (kernel.img, kernel7.img, kernel7l.img) */
 	kernels: { gb: FileSet; neogeo: FileSet; snes: FileSet; md: FileSet };
 	gngeoData: Uint8Array;
+	/** The licences of the kernels and the firmware, which must go with them */
+	licences: Uint8Array;
 }
 
 export type GBSystem = 'dmg' | 'cgb';
@@ -104,6 +106,7 @@ function romInfo(folder: string, name: string, rom: Uint8Array): [string, string
 
 function addCommon(zip: ZipWriter, a: Assets, system: System, tv: TVOptions, info: Uint8Array): void {
 	zip.add('game-card.txt', info);
+	zip.add('LICENSES.txt', a.licences);
 	for (const [name, data] of Object.entries(a.boot)) zip.add(name, data);
 	zip.add('config.txt', configTxt(a.configTxt, tv));
 	zip.add('cmdline.txt', cmdline(tv, system));

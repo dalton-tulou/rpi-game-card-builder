@@ -328,6 +328,7 @@ async function loadAssets(): Promise<Assets> {
 		configTxt: groups.config['config.txt'],
 		kernels: { gb: groups.gb, neogeo: groups.neogeo, snes: groups.snes, md: groups.md },
 		gngeoData: groups.data['gngeo_data.zip'],
+		licences: groups.data['LICENSES.txt'],
 	};
 }
 
@@ -476,6 +477,11 @@ window.addEventListener('drop', (e) => e.preventDefault());
 
 dropZone('game-drop', 'game-input', (files) => void dropGame(files[0]));
 dropZone('bios-drop', 'bios-input', (files) => void dropBios(files));
+$('licence-texts').addEventListener('toggle', () => {
+	const pre = $('licence-text');
+	const asset = document.getElementById('asset-data:LICENSES.txt');
+	if (pre.textContent === '' && asset) void decodeAsset(asset).then((data) => (pre.textContent = new TextDecoder().decode(data)));
+});
 $('build').addEventListener('click', () => void buildZip());
 $('file-name').addEventListener('input', updateBuild);
 $('tv-mode').addEventListener('change', updatePreview);

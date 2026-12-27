@@ -5,10 +5,11 @@
 //                  --gb-kernels <dir> --neogeo-kernels <dir> --snes-kernels <dir>
 //                  --md-kernels <dir>  (kernel*.img in each)
 //                  --boot <firmware dir> --boot-files "<names>"
-//                  --config-txt <file> --gngeo-data <zip>
+//                  --config-txt <file> --gngeo-data <zip> --root <repository>
 //                  [--scaletest 1]  (says how the test kernels are used)
 //
-// The kernels may not be distributed (see README), so neither may this file.
+// The kernels' licences conflict when they are passed on, and so when this file is: see
+// LICENSES.md. Their texts go with them, as LICENSES.txt (licences.ts).
 
 import { build } from 'esbuild';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
@@ -16,6 +17,7 @@ import { dirname, join } from 'path';
 import { gzipSync, inflateRawSync } from 'zlib';
 import { parseDrv, type Driver } from './src/drivers.ts';
 import { ZipReader } from './src/zip.ts';
+import { licenceText, sourceVersion } from './licences.ts';
 
 /** For the page with the kernels of SCALETEST=1 */
 const SCALETEST_NOTE = `	<p class="panel"><strong>Test build.</strong> On composite video, hold Select and press left or right in the game
@@ -31,7 +33,7 @@ function args(): Record<string, string> {
 		if (!a[i].startsWith('--') || a[i + 1] === undefined) throw new Error(`bad argument ${a[i]}`);
 		out[a[i].slice(2)] = a[i + 1];
 	}
-	for (const k of ['src', 'out', 'gb-kernels', 'neogeo-kernels', 'snes-kernels', 'md-kernels', 'boot', 'boot-files', 'config-txt', 'gngeo-data'])
+	for (const k of ['src', 'out', 'gb-kernels', 'neogeo-kernels', 'snes-kernels', 'md-kernels', 'boot', 'boot-files', 'config-txt', 'gngeo-data', 'root'])
 		if (!out[k]) throw new Error(`missing --${k}`);
 	return out;
 }
@@ -69,9 +71,11 @@ async function main() {
 		if (kernels.length === 0) throw new Error(`no kernel*.img in ${dir}`);
 		for (const k of kernels) files[`${system}:${k}`] = join(dir, k);
 	}
+	const version = sourceVersion(a.root);
+	const contents = Object.entries(files).map(([id, path]): [string, Uint8Array] => [id, readFileSync(path)]);
+	contents.push(['data:LICENSES.txt', new TextEncoder().encode(licenceText(a.root, version))]);
 	let assets = '';
-	for (const [id, path] of Object.entries(files)) {
-		const data = readFileSync(path);
+	for (const [id, data] of contents) {
 		assets += `<script type="application/octet-stream" id="asset-${id}" data-size="${data.length}">` +
 			gzipSync(data, { level: 9 }).toString('base64') + '</script>\n';
 	}
@@ -95,6 +99,7 @@ async function main() {
 	const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 	const html = template
 		.replace('<!--BUILT-->', stamp)
+		.replace('<!--VERSION-->', version.replace(/^[0-9a-f]{40}/, (c) => `<a href="https://github.com/dalton-tulou/rpi-game-card-builder/tree/${c}">${c.slice(0, 7)}</a>`))
 		.replace('<!--NOTE-->\n', a.scaletest === '1' ? SCALETEST_NOTE : '')
 		.replace('<!--ASSETS-->', () => assets +
 			`<script type="application/json" id="drivers">${escapeScript(JSON.stringify(driverList))}</script>`)
@@ -102,6 +107,7 @@ async function main() {
 
 	mkdirSync(dirname(a.out), { recursive: true });
 	writeFileSync(a.out, html);
+	console.log(`source: ${version}`);
 	console.log(`${a.out}: ${(html.length / 1048576).toFixed(1)} MB, ${driverList.length} Neo Geo drivers`);
 }
 

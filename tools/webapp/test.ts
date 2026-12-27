@@ -14,6 +14,7 @@ import { fileCandidate, findBios, readBios, REQUIRED_BIOS, zipCandidates } from 
 import { detectDriver, type Driver, parseDrv } from './src/drivers.ts';
 import { parseGBHeader } from './src/gb.ts';
 import { parseMDHeader } from './src/md.ts';
+import { licenceText } from './licences.ts';
 import { type Assets, concat, HOME_PAGE, type Picture, type Width, neoGeoFileName, packGB, packMD, packNeoGeo, packSNES, safeFileName } from './src/pack.ts';
 import { onTV, pixelTime, screenLayout, type System } from './src/screen.ts';
 import { parseSNESHeader } from './src/snes.ts';
@@ -113,6 +114,7 @@ async function main() {
 			md: files(join(root, 'build', 'kernels', 'md-auto'), kernelNames),
 		},
 		gngeoData,
+		licences: new TextEncoder().encode(licenceText(root, 'test')),
 	};
 
 	// crc32 against zlib's well-known value
@@ -136,6 +138,7 @@ async function main() {
 
 	const info = { title: 'TEST TITLE', made: '2026-01-02 03:04', builder: '2026-01-01 00:00' };
 	const card = async (r: ZipReader) => new TextDecoder().decode(await r.read(r.entries.find((e) => e.name === 'game-card.txt')!, inflate));
+	const licences = async (r: ZipReader) => new TextDecoder().decode(await r.read(r.entries.find((e) => e.name === 'LICENSES.txt')!, inflate));
 	const says = (text: string, ...lines: string[]) => lines.every((l) => text.split('\n').some((t) => t.replace(/: +/, ': ') === l));
 	const soft = new ZipReader(concat(packSNES(assets, { info, rom: snesRom(), romName: 'x.sfc', picture: 'lines', border: 6, width: 'proportional', blended: true, progressive: false })));
 	const tcmd = new TextDecoder().decode(await soft.read(soft.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
@@ -337,6 +340,12 @@ async function main() {
 	check('neogeo.zip names', ['000-lo.lo', 'sfix.sfix', 'sp-s2.sp1'].every((n) => nb.find(n)));
 	const ncmd = new TextDecoder().decode(await nr.read(nr.entries.find((e) => e.name === 'cmdline.txt')!, inflate));
 	check('cmdline.txt with border 0', ncmd.includes('border=0 integer=0 picwidth=100\n'));
+	const texts = await Promise.all([gbZip, snesZip, mdZip, neoZip].map((z) => licences(new ZipReader(readFileSync(z)))));
+	const wanted = ['Version 3, 29 June 2007', 'Version 2, June 1991', 'Jerremy Koot', 'Copyright 2004 Reesy', 'Juergen Buchmueller',
+		'Jarek Burczynski', 'Eke-Eke', 'Mitsutaka Okazaki', 'Jean-loup Gailly', 'John Cronin', 'ChaN', 'Lior Halphon', 'Red Hat',
+		'Broadcom Corporation', 'sinamas'];
+	const lacking = wanted.filter((w) => !texts.every((t) => t.includes(w)));
+	check('LICENSES.txt on every card, with every notice', lacking.length === 0, lacking.join());
 	check('Neo Geo game-card.txt', says(await card(nr), 'System: Neo Geo', `Set: ${det.driver!.name}`, `File: neogeo/${name}`, 'Border: 0 % (fills the screen)'));
 
 	console.log(failures === 0 ? 'all passed' : `${failures} failed`);

@@ -26,7 +26,9 @@ drop a game on it and it gives you a zip to extract onto the card.
 `make webapp` builds all the kernels and puts them, the Pi firmware and GnGeo's
 driver list into one page, `build/webapp/game-card-builder.html` (about 12 MB).
 Open it from disk in Chrome, Safari or Firefox; it works offline and nothing
-leaves the computer.
+leaves the computer. The same page is on
+[the project's website](https://dalton-tulou.github.io/rpi-game-card-builder/builder.html):
+`make site` builds it from a committed source tree into `docs/builder.html`.
 
 - Drop a Game Boy ROM (`.gb`, `.gbc`), a SNES ROM (`.sfc`, `.smc`), a Mega
   Drive ROM (`.md`, `.gen`, `.bin`, `.smd`), a zip holding any of them, or a
@@ -56,6 +58,8 @@ leaves the computer.
 - `game-card.txt` on the card says which game it holds and which settings it
   was made with, and links to the project's home page. It is only for people:
   the kernels do not read it.
+- `LICENSES.txt` on the card has the licences of the kernel and the firmware.
+  Keep it with them.
 
 Extract the zip onto the card's top level and let it replace what is there.
 Saves and button setups are not in the zip, so they survive. The page
@@ -474,26 +478,29 @@ external/picodrive      submodule, libretro's PicoDrive (Cyclone and emu2413 in 
 
 ## Licence
 
-The source in this repository is under the MIT licence (`LICENSE`),
-except the patches in `patches/`: they change other projects' code and come
-under those projects' licences. The kernels built from it are another matter.
+This is a free, non-commercial project with all its source public. The source
+in this repository is under the MIT licence (`LICENSE`), except the patches in
+`patches/`, which change other projects' code and come under those projects'
+licences, and SameBoy's boot ROMs (`bootroms/LICENSE`, also MIT).
 
-Circle and circle-stdlib are GPLv3. libgambatte is GPL version 2 only, which
-cannot be combined with GPLv3, so the Game Boy kernel image is for personal
-use only and must not be distributed. SameBoy's boot ROMs are MIT (`bootroms/LICENSE`).
+The kernels built from it are another matter, as they link parts whose licences
+conflict: Circle and circle-stdlib are GPLv3, which allows no further
+restrictions, but
 
-`SYSTEM=neogeo` kernels are for personal use only and must not be
-distributed. GnGeo is GPLv2 or later, but it includes MAME's YM2610 sound
-code (MAME licence, non-commercial) and uses Cyclone (GPLv2 only, or the MAME
-licence) and DrZ80 (non-commercial). The non-commercial terms conflict with
-the GPLv3 of Circle, so no combined Neo Geo kernel may be passed on. The
-source in this repository (the frontend and the patch) carries no such
-restriction; the conflict arises only when the parts are linked together.
+- **Game Boy:** libgambatte is GPL version 2 only, which cannot be combined
+  with GPLv3.
+- **Neo Geo:** MAME's YM2610 sound code, DrZ80 and GnGeo's copy of Cyclone are
+  non-commercial. (GnGeo itself is GPLv2 or later and allows such linking.)
+- **SNES:** Snes9x is non-commercial, and "freeware for PERSONAL USE only".
+- **Mega Drive:** PicoDrive and DrZ80 are non-commercial.
 
-`SYSTEM=snes` kernels are for personal use only and must not be distributed
-either. Snes9x's licence allows only non-commercial use and conflicts with
-the GPLv3 of Circle in the same way.
+Read strictly, no licence therefore covers passing on a finished kernel, or the
+builder page, which contains them all. Building them for your own use is not
+affected. Never sell them, or cards with them on.
 
-`SYSTEM=md` kernels are for personal use only and must not be distributed
-either: PicoDrive's licence and DrZ80 allow only non-commercial use, which
-conflicts with the GPLv3 of Circle too.
+**[LICENSES.md](LICENSES.md)** lists every part with its authors, licence and
+links, and explains the conflict and how we see it.
+
+**Do you hold rights in any of this, and object to how it is used?**
+[Open an issue](https://github.com/dalton-tulou/rpi-game-card-builder/issues/new?title=Licence%20objection)
+and we will act on it: see [how to object](LICENSES.md#if-you-hold-rights-and-object).

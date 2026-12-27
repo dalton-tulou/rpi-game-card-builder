@@ -81,8 +81,8 @@ footer { margin-top: 56px; color: var(--muted); font-size: .9rem; border-top: 1p
 
 	<h2>Making a card</h2>
 	<ol class="steps">
-		<li><strong>Open the builder page</strong>A single page you build on your own computer. It works
-		offline, and nothing leaves the computer.</li>
+		<li><strong>Open the <a href="builder.html">builder page</a></strong>It runs in your browser (about 13 MB), and
+		nothing leaves the computer. Save the page to use it offline.</li>
 		<li><strong>Drop a game on it</strong>A Game Boy, SNES or Mega Drive ROM, or a Neo Geo game zip. The page recognises the
 		game and says if anything is missing.</li>
 		<li><strong>Pick the options</strong>Game Boy or Game Boy Color, the file name, and a border for
@@ -126,8 +126,8 @@ footer { margin-top: 56px; color: var(--muted); font-size: .9rem; border-top: 1p
 		<tr><th>SD card</th><td>Any size, formatted FAT32.</td></tr>
 	</table>
 
-	<h2>Building it</h2>
-	<p>Builds on macOS (Apple silicon) and Linux (x86_64 or arm64). The build downloads the Arm
+	<h2>Building it yourself</h2>
+	<p>You can also build the builder page from source. It builds on macOS (Apple silicon) and Linux (x86_64 or arm64). The build downloads the Arm
 	compiler and Node.js itself if the computer does not have suitable ones.</p>
 <pre><code>git clone https://github.com/dalton-tulou/rpi-game-card-builder
 cd rpi-game-card-builder
@@ -141,10 +141,9 @@ make webapp     # the builder page: build/webapp/game-card-builder.html</code></
 	requirements per system, build options, Game Boy settings, the SNES, Mega Drive and Neo Geo file layouts, and profiling.</p>
 
 	<div class="note">
-		<strong>Personal use only.</strong> The finished emulators combine parts under licences that
-		cannot be mixed when passed on (GPL version 2 only, GPLv3, and non-commercial terms), so there are
-		no downloads: build them yourself, and do not share the builder page, which contains them.
-		No games or BIOS files are included; use your own.
+		<strong>For personal, non-commercial use.</strong> The finished emulators, which the builder page contains,
+		combine parts under <a href="#licences">licences that conflict</a> when they are passed on. Never sell them, or
+		cards with them on. No games or BIOS files are included; use your own.
 	</div>
 
 	<h2>Built with</h2>
@@ -157,6 +156,33 @@ make webapp     # the builder page: build/webapp/game-card-builder.html</code></
 		<li><a href="https://github.com/libretro/picodrive">PicoDrive</a>: the Mega Drive emulator</li>
 		<li><a href="https://github.com/ymartel06/GnGeo-Pi">GnGeo-Pi</a>: the Neo Geo emulator, with the Cyclone and DrZ80 CPU cores</li>
 	</ul>
+
+	<h2 id="licences">Licences</h2>
+	<p>This is a free, non-commercial project, and all its source is public. Its own code is under the MIT licence.
+	The parts it is built on have their own:</p>
+	<table>
+		<tr><th>Circle, circle-stdlib</th><td>GPL version 3 (in all four emulators)</td></tr>
+		<tr><th>gambatte-speedrun</th><td>GPL version 2 only</td></tr>
+		<tr><th>SameBoy boot ROMs</th><td>MIT (Expat)</td></tr>
+		<tr><th>Snes9x 2002</th><td>Snes9x licence: non-commercial, personal use</td></tr>
+		<tr><th>PicoDrive</th><td>MAME licence: non-commercial</td></tr>
+		<tr><th>GnGeo-Pi</th><td>GPL version 2 or later, with a linking exception; its YM2610 sound code is under the
+		non-commercial MAME licence</td></tr>
+		<tr><th>Cyclone, DrZ80</th><td>Non-commercial (newer versions of Cyclone also GPL version 2)</td></tr>
+	</table>
+	<p><strong>The problem:</strong> GPL version 3 allows no further restrictions, so it cannot be combined with
+	non-commercial terms, nor with GPL version 2 only. Read strictly, no licence covers passing on the finished
+	emulators, even for free and with everyone credited. We believe the project is in the spirit in which these parts
+	were shared, and offer the builder page
+	on that basis, but that is our own view: none of their authors has approved or endorsed it.</p>
+	<p><a href="https://github.com/dalton-tulou/rpi-game-card-builder/blob/main/LICENSES.md">The full list</a> has the authors, the exact
+	versions and links to every licence.</p>
+
+	<h3>If you hold rights and object</h3>
+	<p><a href="https://github.com/dalton-tulou/rpi-game-card-builder/issues/new?title=Licence%20objection">Open an issue</a>
+	and say which work it is about, your connection to it, and what you want changed. No formal notice is needed. We will
+	take down what you object to while we sort it out. Issues are public: to talk in private, just say so there,
+	without details.</p>
 
 	<footer>Raspberry Pi is a trademark of Raspberry Pi Ltd. Game Boy, SNES, Mega Drive and Neo Geo are trademarks of their
 	owners. This project is not affiliated with any of them.</footer>

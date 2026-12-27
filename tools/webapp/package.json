@@ -2,7 +2,7 @@
   "name": "rpi-game-card-builder",
   "private": true,
   "type": "module",
-  "description": "Builds build/webapp/game-card-builder.html (local use only, see README)",
+  "description": "Builds build/webapp/game-card-builder.html (see LICENSES.md before passing it on)",
   "dependencies": {
     "esbuild": "^0.24.0"
   },

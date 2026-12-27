@@ -67,7 +67,7 @@ VARIANT     := $(SYSTEM)-$(AUDIO)$(if $(filter 1,$(PROFILE)),-profile)$(TEST_SUF
 # The kernels of one variant, under their Circle names
 KERNEL_DIR  := $(BUILD)/kernels/$(VARIANT)
 
-.PHONY: all setup stdlib bootroms testrom kernel kernel-model sdcard firmware webapp check check-options clean distclean
+.PHONY: all setup stdlib bootroms testrom kernel kernel-model sdcard firmware webapp site check check-options clean distclean
 
 all: kernel
 
@@ -282,7 +282,8 @@ endif
 
 # ---------------------------------------------------------------------------
 # SD card builder page: every system's kernels, the firmware and the page's script in
-# one HTML file. Contains the kernels, so it is for personal use only.
+# one HTML file. Contains the kernels, with their licences: see LICENSES.md
+# before passing it on.
 # ---------------------------------------------------------------------------
 
 WEBAPP     := $(BUILD)/webapp
@@ -302,8 +303,17 @@ webapp: firmware check-node
 		--gb-kernels $(BUILD)/kernels/gb-$(AUDIO)$(TEST_SUFFIX) --neogeo-kernels $(BUILD)/kernels/neogeo-$(AUDIO)$(TEST_SUFFIX) \
 		--snes-kernels $(BUILD)/kernels/snes-$(AUDIO)$(TEST_SUFFIX) --md-kernels $(BUILD)/kernels/md-$(AUDIO)$(TEST_SUFFIX) \
 		--boot $(BOOT_DIR) --boot-files "$(BOOT_FILES)" --config-txt $(TOP)/sdcard/config.txt \
-		--gngeo-data $(GNGEO_DIR)/gngeo/gngeo.dat/gngeo_data.zip
-	@echo "Open build/webapp/game-card-builder$(TEST_SUFFIX).html in a browser. Do not share it (see README)."
+		--gngeo-data $(GNGEO_DIR)/gngeo/gngeo.dat/gngeo_data.zip --root $(TOP)
+	@echo "Open build/webapp/game-card-builder$(TEST_SUFFIX).html in a browser. See LICENSES.md before passing it on."
+
+# The builder page on the project's website (docs/, GitHub Pages). It says which
+# commit it is built from, where its source is, so everything must be committed.
+site:
+	@[ "$(SCALETEST)" = 0 ] && [ "$(AUDIO)" = auto ] && [ "$(PROFILE)" = 0 ] || { echo "make site takes no options"; exit 1; }
+	@[ -z "$$(git -C $(TOP) status --porcelain -- . ':!docs')" ] || { echo "Commit your changes first: the page must match its source."; exit 1; }
+	$(MAKE) webapp
+	cp $(WEBAPP)/game-card-builder.html $(TOP)/docs/builder.html
+	@echo "To publish it, commit docs/builder.html and push it with the commit it is built from."
 
 # Type-checks the TypeScript tools and the page's script (installs
 # TypeScript in tools/webapp the first time)

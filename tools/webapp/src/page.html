@@ -79,6 +79,7 @@ ul.files code { font-size: 13px; }
 #technical p { margin: 8px 0 0; }
 summary { cursor: pointer; }
 summary h2 { display: inline; }
+#licence-text { max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; }
 details > .option:first-of-type { margin-top: 8px; }
 input[type=number] { width: 5em; }
 input[type=number]:invalid { border-color: var(--warn); }
@@ -242,8 +243,36 @@ footer { margin-top: 28px; }
 		setups (<code>keymap-*.txt</code>) on the card are not in the zip, so they are kept.</p>
 	</section>
 
-	<footer class="muted">Built <span id="built"><!--BUILT--></span>. For personal use only: this page contains the emulator
-	kernels, which may not be shared (see the project README).</footer>
+	<footer class="muted">
+		<p>Built <span id="built"><!--BUILT--></span> from source version <!--VERSION-->. For personal use only: this page contains the emulator
+		kernels, whose licences conflict when they are passed on.</p>
+		<details id="licences">
+			<summary>Licences, and how to object</summary>
+			<p>This is a free, non-commercial project. Its own code is under the MIT licence. The kernels also contain:</p>
+			<ul>
+				<li>All: <a href="https://github.com/rsta2/circle">Circle</a> and
+				<a href="https://github.com/smuehlst/circle-stdlib">circle-stdlib</a> (GPL version 3)</li>
+				<li>Game Boy: <a href="https://github.com/pokemon-speedrunning/gambatte-speedrun">gambatte-speedrun</a>
+				(GPL version 2 only) and <a href="https://github.com/LIJI32/SameBoy">SameBoy</a>'s boot ROMs (MIT)</li>
+				<li>SNES: <a href="https://github.com/libretro/snes9x2002">Snes9x 2002</a> (non-commercial, personal use)</li>
+				<li>Mega Drive: <a href="https://github.com/libretro/picodrive">PicoDrive</a>, with Cyclone and DrZ80 (non-commercial)</li>
+				<li>Neo Geo: <a href="https://github.com/ymartel06/GnGeo-Pi">GnGeo-Pi</a> (GPL version 2 or later, with a linking
+				exception), with MAME's YM2610 code, Cyclone and DrZ80 (non-commercial)</li>
+			</ul>
+			<p>The cards also hold the <a href="https://github.com/raspberrypi/firmware">Raspberry Pi firmware</a>, under
+			Broadcom's licence (<code>LICENCE.broadcom</code> on the card).</p>
+			<p><strong>The problem:</strong> GPL version 3 cannot be combined with GPL version 2 only, nor with non-commercial
+			terms. Read strictly, no licence covers passing on the kernels, even for free. Never sell them, or cards with them on.
+			<a href="https://github.com/dalton-tulou/rpi-game-card-builder/blob/main/LICENSES.md">The full list</a> has the authors, licence texts and details.</p>
+			<p><strong>If you hold rights and object</strong> to this use,
+			<a href="https://github.com/dalton-tulou/rpi-game-card-builder/issues/new?title=Licence%20objection">open an issue</a>
+			saying which work it is about and what you want changed, and we will act on it.</p>
+			<details id="licence-texts">
+				<summary>All the licence texts (also on every card, as <code>LICENSES.txt</code>)</summary>
+				<pre id="licence-text"></pre>
+			</details>
+		</details>
+	</footer>
 </main>
 <!--ASSETS-->
 <!--SCRIPT-->

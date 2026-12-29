@@ -13,7 +13,7 @@ include $(STDLIB_DIR)/Config.mk
 
 SYSTEM ?= gb
 
-OBJS = main.o kernel.o seriallog.o video.o audio.o input.o keymapmenu.o linefilter.o
+OBJS = main.o kernel.o video.o audio.o input.o keymapmenu.o linefilter.o
 ifeq ($(SYSTEM),neogeo)
 OBJS += neogeo/neogeo.o
 else ifeq ($(SYSTEM),snes)
@@ -24,7 +24,7 @@ else
 OBJS += emulator.o sram.o gb/config.o gb/bootroms.o
 endif
 ifeq ($(PROFILE),1)
-OBJS += profiler.o
+OBJS += profiler.o seriallog.o
 endif
 
 # Game Boy core (SYSTEM=gb): libgambatte from gambatte-speedrun, the file

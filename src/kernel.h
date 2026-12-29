@@ -10,14 +10,12 @@
 #include <circle/nulldevice.h>
 #include <circle/exceptionhandler.h>
 #include <circle/interrupt.h>
-#include <circle/serial.h>
 #include <circle/timer.h>
 #include <circle/logger.h>
 #include <circle/usb/usbhcidevice.h>
 #include <SDCard/emmc.h>
 #include <fatfs/ff.h>
 
-#include "seriallog.h"
 #include "video.h"
 #include "audio.h"
 #include "input.h"
@@ -33,6 +31,8 @@
 #include "sram.h"
 #endif
 #if CONFIG_PROFILE
+#include <circle/serial.h>
+#include "seriallog.h"
 #include "profiler.h"
 #endif
 
@@ -51,9 +51,9 @@ public:
 
 private:
 	// Copies new log text to SD:/log.txt (replaced at every boot), so the log
-	// can be read without a serial cable. Every 5 s in PROFILE=1 builds; in
-	// all builds (bForce) at start-up, on USB changes and on start-up errors.
-	void SaveLog (boolean bForce = FALSE);
+	// can be read without a serial cable: at start-up, on USB changes and
+	// on start-up errors, and every 5 s in PROFILE=1 builds.
+	void SaveLog (void);
 	boolean m_bLogCreated = FALSE;
 
 public:
@@ -62,7 +62,7 @@ public:
 	{
 		StageStart,
 		StageInterrupt,		// 1 blink
-		StageSerial,		// 2
+		StageSerial,		// 2 (PROFILE=1 only)
 		StageLogger,		// 3
 		StageTimer,		// 4
 		StageVideo,		// 5
@@ -78,8 +78,10 @@ private:
 	CNullDevice		m_NullDevice;
 	CExceptionHandler	m_ExceptionHandler;
 	CInterruptSystem	m_Interrupt;
+#if CONFIG_PROFILE
 	CSerialDevice		m_Serial;
 	CSerialLog		m_SerialLog;	// the log's way to m_Serial
+#endif
 	CTimer			m_Timer;
 	CLogger			m_Logger;
 	CUSBHCIDevice		m_USBHCI;

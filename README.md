@@ -13,9 +13,10 @@ The game is read from the SD card, as `gb/config.txt` says, so it can be
 swapped without rebuilding. There is no file browser and no save states.
 Battery-backed cartridge RAM (SRAM) is saved to the SD card.
 
-The kernel logs the frame rate to the serial port every 5 seconds. `log.txt`
-on the SD card gets the start-up and new gamepads, but nothing while a game
-runs, as each write would skip a picture; `PROFILE=1` builds write it all.
+The kernel logs the start-up and new gamepads to `log.txt` on the SD card, but
+nothing while a game runs, as each write would skip a picture. `PROFILE=1`
+builds also log the frame rate every 5 seconds, and send the log to the serial
+port, which the others do not use.
 
 All the kernels are for personal use only: see [Licence](#licence).
 
@@ -160,8 +161,8 @@ Copy `build/sdcard/*` to a FAT32-formatted SD card, then put the game in
 | `GAMBATTE_OPT` | compiler flags for libgambatte | `-O3 -fomit-frame-pointer` (`src/Makefile`) |
 
 `AUDIO=none` is for running in QEMU, which has no PWM or HDMI audio:
-`qemu-system-arm -M raspi0 -bios build/kernels/gb-none/kernel.img -serial stdio`
-(Pi 1 kernel). QEMU cannot run the 32-bit Pi 2, 3 and 4 kernels as they are:
+`qemu-system-arm -M raspi0 -bios build/kernels/gb-none-profile/kernel.img -serial stdio`
+(Pi 1 kernel, built with `PROFILE=1` too, as only those log to the serial port). QEMU cannot run the 32-bit Pi 2, 3 and 4 kernels as they are:
 it does not park the extra cores or set the timer the way the Pi firmware
 does, and it cannot start the Pi 3 and 4 CPUs in 32-bit mode.
 
@@ -310,7 +311,8 @@ per-frame times for each part of the main loop every 5 s.
   - Keyboard: arrows; Z = B; X = A; Enter = Start; Right Shift or
     Backspace = Select. The SNES kernel also uses A = Y, S = X, Q = L and
     W = R; the Mega Drive's keys are [below](#mega-drive).
-- **Log:** serial, 115200 8N1 on GPIO 14 (TX) and 15 (RX).
+- **Log:** `log.txt` on the SD card. `PROFILE=1` builds also log to the serial
+  port, 115200 8N1 on GPIO 14 (TX) and 15 (RX).
 
 ## Neo Geo
 

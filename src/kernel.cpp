@@ -9,7 +9,10 @@
 static const char FromKernel[] = "kernel";
 
 CKernel::CKernel (void)
-:	m_SerialLog (&m_Serial),
+:
+#if CONFIG_PROFILE
+	m_SerialLog (&m_Serial),
+#endif
 	m_Timer (&m_Interrupt),
 	m_Logger (m_Options.GetLogLevel (), &m_Timer),
 	m_USBHCI (&m_Interrupt, &m_Timer, TRUE),	// TRUE: plug and play
@@ -58,24 +61,30 @@ boolean CKernel::Initialize (void)
 		return FALSE;
 	}
 
-	// Log to the serial port (115200 8N1 on GPIO 14/15) unless cmdline.txt
-	// names another device: the screen belongs to the Game Boy.
+	// Profiling builds log to the serial port (115200 8N1 on GPIO 14/15)
+	// unless cmdline.txt names another device: the screen belongs to the
+	// game. The others only keep the log in memory, for SaveLog().
+	CDevice *pLogTarget = nullptr;
+#if CONFIG_PROFILE
 	m_nStage = StageSerial;
 	if (!m_Serial.Initialize (115200))
 	{
 		return FALSE;
 	}
-	CDevice *pLogTarget = m_DeviceNameService.GetDevice (m_Options.GetLogDevice (), FALSE);
+	pLogTarget = m_DeviceNameService.GetDevice (m_Options.GetLogDevice (), FALSE);
 	if (pLogTarget == nullptr || pLogTarget == &m_Serial)
 	{
 		pLogTarget = &m_SerialLog;	// does not hold up frames, see seriallog.h
 	}
+#endif
 	m_nStage = StageLogger;
 	if (!m_Logger.Initialize (pLogTarget))
 	{
 		return FALSE;
 	}
+#if CONFIG_PROFILE
 	m_Logger.RegisterPanicHandler (CSerialLog::PanicHandler);
+#endif
 
 	m_nStage = StageTimer;
 	if (!m_Timer.Initialize ())
@@ -140,7 +149,7 @@ boolean CKernel::Initialize (void)
 	m_nStage = StageEmulator;
 	if (!m_Emulator.Initialize ())
 	{
-		SaveLog (TRUE);		// the reason, for those without a serial cable
+		SaveLog ();		// the reason, for those without a serial cable
 		return FALSE;
 	}
 
@@ -166,11 +175,10 @@ void CKernel::BlinkFailedStage (void)
 	}
 }
 
-void CKernel::SaveLog (boolean bForce)
+void CKernel::SaveLog (void)
 {
-	// While a game runs, only in profiling builds: each write to the card
-	// takes long enough to miss a display refresh.
-	if ((!CONFIG_PROFILE && !bForce) || !m_bFileSystemMounted)
+	// Each write to the card takes long enough to miss a display refresh
+	if (!m_bFileSystemMounted)
 	{
 		return;
 	}
@@ -198,6 +206,7 @@ void CKernel::SaveLog (boolean bForce)
 	f_close (&File);
 }
 
+#if CONFIG_PROFILE
 // Where the main loop spends its time, in system timer ticks (microseconds).
 struct TLoopTimes
 {
@@ -219,7 +228,6 @@ struct TLoopTimes
 	}
 };
 
-#if CONFIG_PROFILE
 // Sample from 30 s after boot for 60 s: only gameplay matters, so be in the
 // game (past title screen and menus) by then.
 #define PROFILE_START_SECS	30
@@ -230,28 +238,33 @@ struct TLoopTimes
 
 void CKernel::Run (void)
 {
+#if CONFIG_PROFILE
 	TLoopTimes Report = {}, Profile = {};
 	unsigned nBoot = m_Timer.GetClockTicks ();
 	unsigned nLastReport = nBoot;
 	boolean bPadLogPending = FALSE;		// raw gamepad lines not yet in log.txt
 	unsigned nLastPadSave = nBoot;
-#if CONFIG_PROFILE
 	enum {ProfileWaiting, ProfileRunning, ProfileDone} ProfileState = ProfileWaiting;
 	unsigned nProfileStart = 0;
 #endif
 
-	SaveLog (TRUE);		// start-up log, in every build
+	SaveLog ();		// start-up log, in every build
+#if CONFIG_PROFILE
 	m_SerialLog.Defer ();	// from now on a log line must not cost a frame
+#endif
 
 	while (TRUE)
 	{
+#if CONFIG_PROFILE
 		m_SerialLog.Poll ();
+#endif
 
-		unsigned t0 = m_Timer.GetClockTicks ();
+		// The times are for the reports of profiling builds
+		[[maybe_unused]] unsigned t0 = m_Timer.GetClockTicks ();
 		if (m_USBHCI.UpdatePlugAndPlay ())
 		{
 			m_Input.UpdateDevices ();
-			SaveLog (TRUE);	// USB devices found or rejected: rare, cheap enough
+			SaveLog ();	// USB devices found or rejected: rare, cheap enough
 		}
 
 		// Button setup for a gamepad without a keymap file: the game
@@ -266,10 +279,12 @@ void CKernel::Run (void)
 			m_Video.Present ();
 			if (!m_KeyMapMenu.IsActive ())
 			{
-				SaveLog (TRUE);
+				SaveLog ();
 			}
+#if CONFIG_PROFILE
 			nLastReport = m_Timer.GetClockTicks ();
 			Report = {};
+#endif
 			continue;
 		}
 
@@ -281,24 +296,25 @@ void CKernel::Run (void)
 		}
 #endif
 
-		unsigned t1 = m_Timer.GetClockTicks ();
+		[[maybe_unused]] unsigned t1 = m_Timer.GetClockTicks ();
 		m_Emulator.RunFrame ();
-		unsigned t2 = m_Timer.GetClockTicks ();
+		[[maybe_unused]] unsigned t2 = m_Timer.GetClockTicks ();
 		m_Audio.Flush ();
-		unsigned t3 = m_Timer.GetClockTicks ();
-		unsigned nMissed = m_Video.Present ();	// waits for vertical sync
-		unsigned t4 = m_Timer.GetClockTicks ();
+		[[maybe_unused]] unsigned t3 = m_Timer.GetClockTicks ();
+		[[maybe_unused]] unsigned nMissed = m_Video.Present ();	// waits for vertical sync
+		[[maybe_unused]] unsigned t4 = m_Timer.GetClockTicks ();
 #if !CONFIG_GB
 		m_Emulator.CatchUp (nMissed);	// in the next RunFrame()
 		m_Emulator.Tick ();
 #else
 		m_SRAM.Tick ();
 #endif
+
+#if CONFIG_PROFILE
 		unsigned t5 = m_Timer.GetClockTicks ();
 
 		// Gamepad diagnostics, the first presses only (see CInput): on the
-		// serial port, and in profiling builds in log.txt, written at most
-		// once a second
+		// serial port, and in log.txt, written at most once a second
 		if (m_Input.LogRawChanges ())
 		{
 			bPadLogPending = TRUE;
@@ -323,8 +339,8 @@ void CKernel::Run (void)
 			p->nSRAM += t5 - t4;
 		}
 
-		// Report the emulation speed every 5 seconds (serial log; in
-		// profiling builds also log.txt).
+		// Report the emulation speed every 5 seconds (serial log and
+		// log.txt).
 		if (t5 - nLastReport >= 5 * CLOCKHZ)
 		{
 			char Line[200];
@@ -336,7 +352,6 @@ void CKernel::Run (void)
 			SaveLog ();
 		}
 
-#if CONFIG_PROFILE
 		if (ProfileState == ProfileWaiting && t5 - nBoot >= PROFILE_START_SECS * CLOCKHZ)
 		{
 			if (m_bFileSystemMounted && m_Profiler.Start (PROFILE_RATE_HZ))

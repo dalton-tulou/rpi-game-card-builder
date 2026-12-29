@@ -29,6 +29,11 @@ p, ul, ol { margin: 0 0 1em; }
 li { margin: .25em 0; }
 a { color: var(--accent); }
 .lead { font-size: 1.2rem; color: var(--muted); max-width: 40em; }
+.more { display: inline-block; padding: 0 .25em; }
+.more svg {
+	width: .85em; height: .85em; vertical-align: -.05em;
+	fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+}
 .hero { margin: 32px 0 8px; }
 .hero img { display: block; width: 100%; height: auto; border-radius: 12px; }
 code { font: .88em ui-monospace, Menlo, monospace; background: var(--code); padding: .1em .35em; border-radius: 4px; }
@@ -59,7 +64,9 @@ footer { margin-top: 56px; color: var(--muted); font-size: .9rem; border-top: 1p
 <main>
 	<h1>Raspberry Pi Game Card Builder</h1>
 	<p class="lead">Turn an SD card into a game cartridge for a Raspberry Pi. Put one game on the card,
-	power on, and it plays: no menus, no operating system, no setup.</p>
+	power on, and it plays: no menus, no operating system, no setup.<br>
+	This project was put together using AI.&nbsp;<a class="more" href="#ai" aria-label="How AI was used" title="How AI was used"><svg
+	viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v12H2zM8 5v6M5.5 8.5 8 11l2.5-2.5"/></svg></a></p>
 
 	<div class="hero">
 		<img src="pi-game-card.jpg" width="1536" height="1024"
@@ -156,6 +163,12 @@ make webapp     # the builder page: build/webapp/game-card-builder.html</code></
 		<li><a href="https://github.com/libretro/picodrive">PicoDrive</a>: the Mega Drive emulator</li>
 		<li><a href="https://github.com/ymartel06/GnGeo-Pi">GnGeo-Pi</a>: the Neo Geo emulator, with the Cyclone and DrZ80 CPU cores</li>
 	</ul>
+
+	<h2 id="ai">Put together using AI</h2>
+	<p>This project's own code, its documentation and this page were written with the help of Claude, Anthropic's AI
+	model. The commits it helped with <a href="https://github.com/dalton-tulou/rpi-game-card-builder/commits/main">name it
+	as co-author</a>. The emulators and libraries listed above are the work of their own authors. The picture at the top of the page
+	is AI-generated too: it shows the idea, not a real setup, and the games in it do not exist.</p>
 
 	<h2 id="licences">Licences</h2>
 	<p>This is a free, non-commercial project, and all its source is public. Its own code is under the MIT licence.
